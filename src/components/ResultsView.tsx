@@ -4,14 +4,16 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { mulberry32, shuffle } from "@/lib/geo";
+import { groupByRoute } from "@/lib/group";
 import { formatDuration, parseQuery } from "@/lib/query";
 import { getRegion } from "@/lib/regions";
 import type { Flight, FlightSearchResult, MetarInfo } from "@/lib/types";
 import { ExportDialog } from "./ExportDialog";
-import { FlightCard } from "./FlightCard";
+import { RouteCard } from "./RouteCard";
+import { SearchForm } from "./SearchWizard";
 import { WxLegend } from "./WxDot";
 
-const LIST_SIZE = 10;
+const LIST_SIZE = 10; // routes per page
 const NO_METARS: Record<string, MetarInfo> = {};
 
 type Loaded = { key: string; data?: FlightSearchResult; error?: string };
@@ -26,6 +28,7 @@ export function ResultsView() {
   const [metarState, setMetarState] = useState<{ key: string; metars: Record<string, MetarInfo> } | null>(null);
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 2 ** 31));
   const [exporting, setExporting] = useState<Flight | null>(null);
+  const [editing, setEditing] = useState(false);
 
   const requestKey = `${queryString}#${nonce}`;
 
@@ -48,14 +51,15 @@ export function ResultsView() {
   const current = loaded?.key === requestKey ? loaded : null;
   const data = current?.data;
   const flights = useMemo(() => data?.flights ?? [], [data]);
-  const sample = useMemo(() => shuffle(flights, mulberry32(seed)).slice(0, LIST_SIZE), [flights, seed]);
+  const routes = useMemo(() => groupByRoute(flights), [flights]);
+  const sample = useMemo(() => shuffle(routes, mulberry32(seed)).slice(0, LIST_SIZE), [routes, seed]);
 
   // Weather is only needed for the airports actually on screen.
   const icaoKey = useMemo(() => {
     const ids = new Set<string>();
     for (const f of sample) {
-      ids.add(f.dep.airport.icao);
-      ids.add(f.arr.airport.icao);
+      ids.add(f.dep.icao);
+      ids.add(f.arr.icao);
     }
     return [...ids].sort().join(",");
   }, [sample]);
@@ -89,9 +93,9 @@ export function ResultsView() {
   const origin = data?.origin;
   const regionName = params.region ? getRegion(params.region)?.name : undefined;
 
-  // With more matches than fit on screen, Refresh reshuffles; otherwise it re-queries for newer flights.
+  // With more routes than fit on screen, Refresh reshuffles; otherwise it re-queries for newer flights.
   const refresh = () => {
-    if (flights.length > LIST_SIZE) setSeed(Math.floor(Math.random() * 2 ** 31));
+    if (routes.length > LIST_SIZE) setSeed(Math.floor(Math.random() * 2 ** 31));
     else setNonce((n) => n + 1);
   };
 
@@ -104,18 +108,36 @@ export function ResultsView() {
           </h1>
           <div className="muted small">
             {params.types.join(", ")} · {formatDuration(params.minMinutes)}–{formatDuration(params.maxMinutes)}
-            {data && ` · ${flights.length} match${flights.length === 1 ? "" : "es"}`}
+            {params.airlines.length > 0 && ` · ${params.airlines.join(", ")}`}
+            {data && ` · ${routes.length} route${routes.length === 1 ? "" : "s"}, ${flights.length} flight${flights.length === 1 ? "" : "s"}`}
           </div>
         </div>
         <div className="row">
-          <Link href="/" className="btn">
-            Edit search
-          </Link>
+          <button className="btn" onClick={() => setEditing((e) => !e)} aria-expanded={editing} disabled={!data}>
+            Edit search {editing ? "▴" : "▾"}
+          </button>
           <button className="btn primary" onClick={refresh} disabled={!data}>
             ↻ Refresh
           </button>
         </div>
       </div>
+
+      {editing && data && (
+        <section className="edit-panel" aria-label="Edit search">
+          <SearchForm
+            initial={{
+              types: params.types,
+              airlines: params.airlines,
+              min: params.minMinutes,
+              max: params.maxMinutes,
+              airport: origin,
+              region: params.region,
+            }}
+            submitLabel="Update results"
+            onSubmitted={() => setEditing(false)}
+          />
+        </section>
+      )}
 
       {data?.source === "demo" && (
         <p className="notice">
@@ -154,8 +176,8 @@ export function ResultsView() {
         <>
           <WxLegend />
           <div className="stack">
-            {sample.map((f) => (
-              <FlightCard key={f.id} flight={f} metars={metars} onExport={() => setExporting(f)} />
+            {sample.map((g) => (
+              <RouteCard key={g.id} group={g} metars={metars} onExport={setExporting} />
             ))}
           </div>
         </>

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatUtcDate, formatUtcTime } from "@/lib/format";
 import { formatDuration } from "@/lib/query";
-import { buildSimbriefExport, type DateMode } from "@/lib/simbrief";
+import { getAircraftType } from "@/lib/aircraft";
+import { DEFAULT_LEAD_MINUTES, buildSimbriefExport, type DateMode } from "@/lib/simbrief";
 import type { Flight } from "@/lib/types";
 import { Modal } from "./Modal";
 import { SimbriefLinkForm } from "./SimbriefLinkForm";
@@ -13,8 +14,16 @@ import { useLocalStorage } from "./useLocalStorage";
 export function ExportDialog({ flight, onClose }: { flight: Flight; onClose: () => void }) {
   const { simbriefId } = useSimbrief();
   const [, setStoredId] = useLocalStorage<string | null>("sf.simbrief.id", null);
-  const [dateMode, setDateMode] = useState<DateMode>("upcoming");
+  const [dateMode, setDateMode] = useState<DateMode>("soon");
   const [opened, setOpened] = useState(false);
+  const [chosenType, setChosenType] = useState(flight.typeCandidates?.[0] ?? flight.aircraft.typeCode);
+  // Ticks so "now + 45 min" stays correct if the dialog is left open before clicking.
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 15_000);
+    return () => clearInterval(t);
+  }, []);
 
   if (!simbriefId) {
     return (
@@ -24,7 +33,8 @@ export function ExportDialog({ flight, onClose }: { flight: Flight; onClose: () 
     );
   }
 
-  const exported = buildSimbriefExport(flight, { dateMode });
+  const exported = buildSimbriefExport(flight, { dateMode, now, typeCode: chosenType });
+  const depIso = exported.departureUtc.toISOString();
   const { dep, arr } = flight;
 
   return (
@@ -37,27 +47,43 @@ export function ExportDialog({ flight, onClose }: { flight: Flight; onClose: () 
             </strong>
           </div>
           <div>
-            {dep.airport.icao} → {arr.airport.icao} · {flight.aircraft.typeCode}
+            {dep.airport.icao} → {arr.airport.icao} · {chosenType}
             {flight.aircraft.reg ? ` · ${flight.aircraft.reg}` : ""}
           </div>
           <div className="muted">
-            Departs {formatUtcDate(exported.departureUtc.toISOString())} {formatUtcTime(exported.departureUtc.toISOString())}
+            Departs {formatUtcDate(depIso)} {formatUtcTime(depIso)}
             {flight.blockEstimated ? "" : ` · scheduled ${formatDuration(flight.blockMinutes)}`}
           </div>
         </div>
 
+        {flight.typeCandidates && (
+          <fieldset className="stack tight">
+            <legend className="label">Aircraft variant</legend>
+            <p className="notice">We couldn&apos;t verify which variant this airframe is. Choose the one you want to plan with.</p>
+            {flight.typeCandidates.map((code) => (
+              <label key={code} className="radio">
+                <input type="radio" name="typeCode" checked={chosenType === code} onChange={() => setChosenType(code)} />
+                <span>
+                  {code} <span className="muted">({getAircraftType(code)?.name ?? code})</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+
         <fieldset className="stack tight">
-          <legend className="label">Departure date</legend>
+          <legend className="label">Departure time sent to SimBrief</legend>
           <label className="radio">
-            <input type="radio" name="dateMode" checked={dateMode === "upcoming"} onChange={() => setDateMode("upcoming")} />
+            <input type="radio" name="dateMode" checked={dateMode === "soon"} onChange={() => setDateMode("soon")} />
             <span>
-              Next {formatUtcTime(flight.dep.scheduledUtc)} departure <span className="muted">(recommended — this flight already happened)</span>
+              In {DEFAULT_LEAD_MINUTES} minutes <span className="muted">(time to start your sim and preflight)</span>
             </span>
           </label>
           <label className="radio">
             <input type="radio" name="dateMode" checked={dateMode === "original"} onChange={() => setDateMode("original")} />
             <span>
-              Original date, {formatUtcDate(flight.dep.scheduledUtc)} <span className="muted">(SimBrief may not accept past dates)</span>
+              Original schedule, {formatUtcDate(flight.dep.scheduledUtc)} {formatUtcTime(flight.dep.scheduledUtc)}{" "}
+              <span className="muted">(SimBrief may not accept past dates)</span>
             </span>
           </label>
         </fieldset>
@@ -71,13 +97,7 @@ export function ExportDialog({ flight, onClose }: { flight: Flight; onClose: () 
           <button className="btn ghost" onClick={onClose}>
             Close
           </button>
-          <a
-            className="btn primary"
-            href={exported.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => setOpened(true)}
-          >
+          <a className="btn primary" href={exported.url} target="_blank" rel="noopener noreferrer" onClick={() => setOpened(true)}>
             Open in SimBrief ↗
           </a>
         </div>

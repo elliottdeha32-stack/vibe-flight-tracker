@@ -1,53 +1,87 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useReducer } from "react";
 
-interface Photo {
+interface AirframePhoto {
   src: string;
   link: string;
   photographer: string;
 }
 
-// Shared across cards so refreshing/reshuffling the list doesn't refetch photos we already have.
-const photoCache = new Map<string, Photo | null>();
+interface TypePhoto {
+  src: string;
+  link: string;
+  title: string;
+}
 
-export function AircraftPhoto({ reg, hex }: { reg?: string; hex?: string }) {
-  const key = reg ?? hex ?? "";
-  const [state, setState] = useState<{ key: string; photo: Photo | null } | null>(
-    photoCache.has(key) ? { key, photo: photoCache.get(key) ?? null } : null,
-  );
+// Module-level caches: shared between cards and surviving list refreshes, so photos are fetched once.
+const airframeCache = new Map<string, AirframePhoto | null>();
+const typeCache = new Map<string, TypePhoto | null>();
+const pending = new Map<string, Promise<void>>();
+
+function useCached<T>(cache: Map<string, T | null>, key: string, url: string | null, pick: (body: never) => T | null) {
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
-    if (!key || photoCache.has(key)) return;
+    if (!key || !url || cache.has(key)) return;
     let cancelled = false;
-    const params = new URLSearchParams(reg ? { reg } : { hex: hex ?? "" });
-    fetch(`/api/photo?${params}`)
-      .then((r) => r.json() as Promise<{ photo: Photo | null }>)
-      .then(({ photo }) => {
-        photoCache.set(key, photo);
-        if (!cancelled) setState({ key, photo });
-      })
-      .catch(() => {
-        if (!cancelled) setState({ key, photo: null });
-      });
+    const id = `${url}`;
+    let p = pending.get(id);
+    if (!p) {
+      p = fetch(url)
+        .then((r) => r.json())
+        .then((body) => void cache.set(key, pick(body as never)))
+        .catch(() => void cache.set(key, null))
+        .finally(() => void pending.delete(id));
+      pending.set(id, p);
+    }
+    p.then(() => !cancelled && rerender());
     return () => {
       cancelled = true;
     };
-  }, [key, reg, hex]);
+    // pick is a stable module-level function at every call site.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cache, key, url]);
 
-  const photo = state?.key === key ? state.photo : null;
-  if (!photo) {
+  return cache.has(key) ? (cache.get(key) ?? null) : undefined;
+}
+
+const pickAirframe = (b: { photo: AirframePhoto | null }) => b.photo;
+const pickType = (b: { photo: TypePhoto | null }) => b.photo;
+
+export function AircraftPhoto({ reg, hex, typeCode }: { reg?: string; hex?: string; typeCode: string }) {
+  const airframeKey = reg ?? hex ?? "";
+  const airframeUrl = airframeKey ? `/api/photo?${new URLSearchParams(reg ? { reg } : { hex: hex ?? "" })}` : null;
+  const airframe = useCached(airframeCache, airframeKey, airframeUrl, pickAirframe);
+
+  // Only look up a representative type photo once we know there is no airframe photo.
+  const needType = airframeKey ? airframe === null : true;
+  const type = useCached(typeCache, typeCode, needType ? `/api/type-photo?type=${typeCode}` : null, pickType);
+
+  if (airframe) {
     return (
-      <div className="photo placeholder" aria-hidden>
-        ✈
-      </div>
+      <a className="photo" href={airframe.link} target="_blank" rel="noopener noreferrer" title={`Photo: ${airframe.photographer} / Planespotters.net`}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- remote thumbnails from a third-party CDN */}
+        <img src={airframe.src} alt={`Aircraft ${reg ?? ""}`} loading="lazy" />
+        <span className="photo-credit">© {airframe.photographer}</span>
+      </a>
     );
   }
+
+  if (needType && type) {
+    return (
+      <a className="photo generic" href={type.link} target="_blank" rel="noopener noreferrer" title={`${type.title} (Wikipedia)`}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- remote thumbnails from a third-party CDN */}
+        <img src={type.src} alt={type.title} loading="lazy" />
+        <span className="photo-credit">Reference image</span>
+      </a>
+    );
+  }
+
   return (
-    <a className="photo" href={photo.link} target="_blank" rel="noopener noreferrer" title={`Photo: ${photo.photographer} / Planespotters.net`}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- remote thumbnails from a third-party CDN */}
-      <img src={photo.src} alt={`Aircraft ${reg ?? ""}`} loading="lazy" />
-      <span className="photo-credit">© {photo.photographer}</span>
-    </a>
+    <div className="photo placeholder" aria-hidden>
+      <span>✈</span>
+      <small>{typeCode}</small>
+    </div>
   );
 }

@@ -3,6 +3,8 @@ import type { Airport, Flight } from "../types";
 export interface DepartureOptions {
   /** Catalog type codes the user is interested in. Real providers may ignore this; the demo provider uses it to generate relevant flights. */
   types: string[];
+  /** ICAO airline codes to restrict to (demo provider only; real providers are filtered afterwards) */
+  airlines?: string[];
   now: Date;
 }
 

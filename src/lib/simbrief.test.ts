@@ -36,13 +36,17 @@ describe("simbrief export", () => {
     );
   });
 
-  it("moves the same UTC time of day to the next occurrence", () => {
-    const before = resolveDeparture(flight.dep.scheduledUtc, "upcoming", new Date("2030-03-01T08:00:00Z"));
-    expect(before.toISOString()).toBe("2030-03-01T09:30:00.000Z");
-    const after = resolveDeparture(flight.dep.scheduledUtc, "upcoming", new Date("2030-03-01T10:00:00Z"));
-    expect(after.toISOString()).toBe("2030-03-02T09:30:00.000Z");
-    const rollover = buildSimbriefExport(flight, { now: new Date("2030-03-31T23:00:00Z") });
-    expect(rollover.params.date).toBe("01APR30");
+  it("defaults to the current time plus 45 minutes", () => {
+    const now = new Date("2030-03-01T08:10:30Z");
+    expect(resolveDeparture(flight.dep.scheduledUtc, "soon", now).toISOString()).toBe("2030-03-01T08:55:30.000Z");
+    const { params, departureUtc } = buildSimbriefExport(flight, { now });
+    expect(departureUtc.toISOString()).toBe("2030-03-01T08:55:30.000Z");
+    expect(params).toMatchObject({ date: "01MAR30", deph: "8", depm: "55" });
+  });
+
+  it("rolls the date over when now + 45 minutes crosses midnight UTC", () => {
+    const { params } = buildSimbriefExport(flight, { now: new Date("2030-03-31T23:30:00Z") });
+    expect(params).toMatchObject({ date: "01APR30", deph: "0", depm: "15" });
   });
 
   it("omits scheduled time when the block time was only estimated and skips missing fields", () => {

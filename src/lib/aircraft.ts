@@ -118,3 +118,56 @@ export function matchAircraftType(model: string | undefined): AircraftType | und
   const n = normalizeModel(model);
   return AIRCRAFT_TYPES.find((t) => t.patterns.some((p) => p.test(n)));
 }
+
+/** Wikipedia article used for a representative photo when an airframe has none (see /api/type-photo). */
+const WIKI_PAGES: Record<string, string> = {
+  A318: "Airbus_A318", A319: "Airbus_A319", A320: "Airbus_A320_family", A321: "Airbus_A321",
+  A19N: "Airbus_A320neo_family", A20N: "Airbus_A320neo_family", A21N: "Airbus_A320neo_family",
+  BCS1: "Airbus_A220", BCS3: "Airbus_A220",
+  A332: "Airbus_A330", A333: "Airbus_A330", A338: "Airbus_A330neo", A339: "Airbus_A330neo",
+  A359: "Airbus_A350_XWB", A35K: "Airbus_A350_XWB", A388: "Airbus_A380",
+  B736: "Boeing_737_Next_Generation", B737: "Boeing_737_Next_Generation", B738: "Boeing_737_Next_Generation", B739: "Boeing_737_Next_Generation",
+  B37M: "Boeing_737_MAX", B38M: "Boeing_737_MAX", B39M: "Boeing_737_MAX", B3XM: "Boeing_737_MAX",
+  B752: "Boeing_757", B753: "Boeing_757", B762: "Boeing_767", B763: "Boeing_767", B764: "Boeing_767",
+  B772: "Boeing_777", B77L: "Boeing_777", B773: "Boeing_777", B77W: "Boeing_777",
+  B788: "Boeing_787_Dreamliner", B789: "Boeing_787_Dreamliner", B78X: "Boeing_787_Dreamliner",
+  B744: "Boeing_747-400", B748: "Boeing_747-8",
+  E170: "Embraer_E-Jet_family", E175: "Embraer_E-Jet_family", E190: "Embraer_E-Jet_family", E195: "Embraer_E-Jet_family",
+  E290: "Embraer_E-Jet_E2_family", E295: "Embraer_E-Jet_E2_family",
+  CRJ2: "Bombardier_CRJ200", CRJ7: "Bombardier_CRJ700_series", CRJ9: "Bombardier_CRJ700_series", CRJX: "Bombardier_CRJ700_series",
+  AT72: "ATR_72", DH8D: "De_Havilland_Canada_Dash_8",
+};
+
+export function getWikiPage(code: string): string | undefined {
+  return WIKI_PAGES[code.toUpperCase()];
+}
+
+/**
+ * Feeds often give only a generic model ("Airbus A320", "A320 (sharklets)", "A321", "777-300") that fits both the
+ * ceo and neo (or -300 and -300ER) variant. For those we can't trust the feed and need an airframe lookup.
+ */
+const AMBIGUOUS_MODELS: { re: RegExp; codes: string[] }[] = [
+  { re: /^A319$/, codes: ["A319", "A19N"] },
+  { re: /^A320$/, codes: ["A320", "A20N"] },
+  { re: /^A321$/, codes: ["A321", "A21N"] },
+  { re: /^777200$/, codes: ["B772", "B77L"] },
+  { re: /^777300$/, codes: ["B773", "B77W"] },
+];
+
+/** Every catalog type this model string could really be; one entry means the feed was specific. */
+export function candidateCodes(model: string | undefined): string[] {
+  if (!model) return [];
+  const n = normalizeModel(model);
+  const ambiguous = AMBIGUOUS_MODELS.find((a) => a.re.test(n));
+  if (ambiguous) return ambiguous.codes;
+  const t = matchAircraftType(model);
+  return t ? [t.code] : [];
+}
+
+/** Types that are variants of one another (ceo/neo, NG/MAX, ...); used to sanity-check airframe lookups against the feed. */
+export function sameFamily(a: string, b: string): boolean {
+  const key = (code: string) =>
+    AIRCRAFT_GROUPS.filter((g) => g.codes.includes(code)).map((g) => g.id.replace(/(ng|max|ceo|neo)$/, ""));
+  const ka = key(a);
+  return key(b).some((k) => ka.includes(k));
+}

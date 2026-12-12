@@ -33,6 +33,11 @@ export interface Flight {
     reg?: string;
     modeS?: string;
   };
+  /**
+   * Set when the exact variant (e.g. A320 vs A320neo) could not be verified: every type it might be.
+   * aircraft.typeCode is then only the first candidate and must not be treated as certain.
+   */
+  typeCandidates?: string[];
   dep: FlightEndpoint;
   arr: FlightEndpoint;
   distanceNm: number;
@@ -44,6 +49,8 @@ export interface Flight {
 
 export interface FlightSearchParams {
   types: string[];
+  /** ICAO airline codes (e.g. BAW); empty means all airlines */
+  airlines: string[];
   minMinutes: number;
   maxMinutes: number;
   airport?: string;

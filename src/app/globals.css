@@ -559,8 +559,34 @@ a:focus-visible {
   gap: 12px;
   flex-wrap: wrap;
   padding: 12px 16px;
+  margin-bottom: 14px;
   background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.edit-panel {
+  margin-bottom: 14px;
+  padding: 14px;
+  background: #eef2f9;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.optional {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  background: #eef2f7;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.chip-label {
+  padding: 5px 4px 5px 12px;
+  font-weight: 700;
 }
 
 .results-title {
@@ -589,24 +615,63 @@ a:focus-visible {
   vertical-align: -1px;
 }
 
-/* Flight cards */
-.flight-card {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px;
+/* Route cards */
+.route-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  cursor: pointer;
+  overflow: hidden;
 }
 
-.flight-body {
+.route-head {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  background: #f8fafc;
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+}
+
+.option + .option {
+  border-top: 1px solid var(--border);
+}
+
+.option-body {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 3px;
+}
+
+.reg {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #eef2f7;
+  color: var(--muted);
+}
+
+.more {
+  width: 100%;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding: 10px;
 }
 
 .flight-top {
@@ -638,9 +703,9 @@ a:focus-visible {
 
 .photo {
   position: relative;
-  flex: 0 0 150px;
-  width: 150px;
-  height: 100px;
+  flex: 0 0 132px;
+  width: 132px;
+  height: 88px;
   border-radius: 8px;
   overflow: hidden;
   background: #e8edf5;
@@ -655,10 +720,17 @@ a:focus-visible {
 }
 
 .photo.placeholder {
-  display: grid;
-  place-items: center;
-  font-size: 2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.8rem;
   color: #a5b4cc;
+}
+
+.photo.placeholder small {
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 
 .photo-credit {
@@ -733,7 +805,7 @@ fieldset {
 }
 
 @media (max-width: 720px) {
-  .flight-card {
+  .option {
     flex-direction: column;
     align-items: stretch;
   }
@@ -741,6 +813,17 @@ fieldset {
   .photo {
     width: 100%;
     flex-basis: auto;
-    height: 160px;
+    height: 170px;
   }
+}
+
+.list-view > .notice,
+.list-view > .wx-legend {
+  margin-bottom: 12px;
+}
+
+.tag.warn {
+  background: #fffbeb;
+  color: #92400e;
+  margin-left: 8px;
 }

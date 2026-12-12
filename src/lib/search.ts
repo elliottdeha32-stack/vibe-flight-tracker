@@ -16,7 +16,9 @@ export class SearchInputError extends Error {}
 export function matchesCriteria(f: Flight, p: FlightSearchParams, now: Date): boolean {
   const age = now.getTime() - Date.parse(f.dep.scheduledUtc);
   return (
-    p.types.includes(f.aircraft.typeCode) &&
+    // An unverified variant (A320 or A320neo?) is only shown if the user selected every possibility.
+    (f.typeCandidates ?? [f.aircraft.typeCode]).every((c) => p.types.includes(c)) &&
+    (p.airlines.length === 0 || (!!f.airline.icao && p.airlines.includes(f.airline.icao.toUpperCase()))) &&
     f.blockMinutes >= p.minMinutes &&
     f.blockMinutes <= p.maxMinutes &&
     age <= MAX_AGE_DAYS * 86400000
@@ -76,7 +78,7 @@ export async function searchFlights(
 
   for (let round = 0; round < rounds && queue.length; round++) {
     const batch = queue.splice(0, batchSize);
-    const results = await Promise.allSettled(batch.map((o) => provider.getDepartures(o, { types: params.types, now })));
+    const results = await Promise.allSettled(batch.map((o) => provider.getDepartures(o, { types: params.types, airlines: params.airlines, now })));
     for (const r of results) {
       if (r.status === "fulfilled") {
         for (const f of r.value) if (matchesCriteria(f, params, now)) found.set(f.id, f);

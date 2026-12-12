@@ -3,7 +3,10 @@ import type { Flight } from "./types";
 const DISPATCH_URL = "https://dispatch.simbrief.com/options/custom";
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
-export type DateMode = "upcoming" | "original";
+/** "soon": now + DEFAULT_LEAD_MINUTES (time to start the sim and preflight); "original": the flight's real scheduled time. */
+export type DateMode = "soon" | "original";
+
+export const DEFAULT_LEAD_MINUTES = 45;
 
 export interface SimbriefExport {
   url: string;
@@ -25,35 +28,33 @@ export function parseFlightNumber(number: string): string | undefined {
   return m ? String(Number(m[1])) : undefined;
 }
 
-/**
- * The departure time to send. Historic flights are in the past, so by default
- * we keep the scheduled UTC time of day and move it to its next occurrence.
- */
-export function resolveDeparture(scheduledUtc: string, mode: DateMode, now: Date = new Date()): Date {
+/** The departure time to send to SimBrief (UTC). */
+export function resolveDeparture(
+  scheduledUtc: string,
+  mode: DateMode,
+  now: Date = new Date(),
+  leadMinutes: number = DEFAULT_LEAD_MINUTES,
+): Date {
+  if (mode === "soon") return new Date(now.getTime() + leadMinutes * 60000);
   const original = new Date(scheduledUtc);
   if (Number.isNaN(original.getTime())) throw new Error(`Invalid departure time: ${scheduledUtc}`);
-  if (mode === "original") return original;
-  const next = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), original.getUTCHours(), original.getUTCMinutes()),
-  );
-  if (next.getTime() < now.getTime()) next.setUTCDate(next.getUTCDate() + 1);
-  return next;
+  return original;
 }
 
 const clean = (s: string, max: number) => s.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, max);
 
 export function buildSimbriefExport(
   flight: Flight,
-  options: { dateMode?: DateMode; now?: Date } = {},
+  options: { dateMode?: DateMode; now?: Date; typeCode?: string } = {},
 ): SimbriefExport {
-  const departureUtc = resolveDeparture(flight.dep.scheduledUtc, options.dateMode ?? "upcoming", options.now);
+  const departureUtc = resolveDeparture(flight.dep.scheduledUtc, options.dateMode ?? "soon", options.now);
   const params: Record<string, string> = {};
 
   const airline = flight.airline.icao ?? flight.airline.iata;
   if (airline) params.airline = clean(airline, 3);
   const fltnum = parseFlightNumber(flight.number);
   if (fltnum) params.fltnum = fltnum;
-  params.type = flight.aircraft.typeCode;
+  params.type = options.typeCode ?? flight.aircraft.typeCode;
   params.orig = flight.dep.airport.icao;
   params.dest = flight.arr.airport.icao;
   params.date = formatSimbriefDate(departureUtc);

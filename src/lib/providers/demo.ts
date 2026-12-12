@@ -76,7 +76,8 @@ function randomGate(rand: () => number): string | undefined {
 function generate(origin: Airport, opts: DepartureOptions): Flight[] {
   // Stable for a few hours so refreshing the page doesn't reshuffle the "latest flights" underneath the user.
   const bucket = Math.floor(opts.now.getTime() / (3 * 3600 * 1000));
-  const rand = mulberry32(hashString(`${origin.icao}:${bucket}:${[...opts.types].sort().join(",")}`));
+  const wanted = opts.airlines ?? [];
+  const rand = mulberry32(hashString(`${origin.icao}:${bucket}:${[...opts.types].sort().join(",")}:${[...wanted].sort().join(",")}`));
   const flights: Flight[] = [];
   const types = opts.types.length ? opts.types : ["A320"];
 
@@ -96,8 +97,10 @@ function generate(origin: Airport, opts: DepartureOptions): Flight[] {
     const pickFrom = major.length && rand() < 0.75 ? major : candidates;
     const dest = pickFrom[Math.floor(rand() * pickFrom.length)];
 
-    const operators = AIRLINES.filter((a) => a.fleet.includes(type.code) && a.countries.includes(origin.country));
-    const pool = operators.length ? operators : AIRLINES.filter((a) => a.fleet.includes(type.code));
+    const allowed = AIRLINES.filter((a) => !wanted.length || wanted.includes(a.icao));
+    const operators = allowed.filter((a) => a.fleet.includes(type.code) && a.countries.includes(origin.country));
+    const pool = operators.length ? operators : allowed.filter((a) => a.fleet.includes(type.code));
+    if (!pool.length) continue;
     const airline = pool[Math.floor(rand() * pool.length)];
 
     const nm = distanceNm(origin.lat, origin.lon, dest.lat, dest.lon);

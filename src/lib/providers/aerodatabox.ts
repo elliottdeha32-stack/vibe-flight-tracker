@@ -1,11 +1,11 @@
-import { matchAircraftType } from "../aircraft";
 import { getAirport } from "../airports";
 import { distanceNm, estimateBlockMinutes } from "../geo";
+import { resolveType } from "../resolveType";
 import type { Airport, Flight, FlightEndpoint } from "../types";
 import { ProviderError, type DepartureOptions, type FlightProvider } from "./types";
 
 const HOST = "aerodatabox.p.rapidapi.com";
-const TTL_MS = 15 * 60 * 1000;
+const TTL_MS = 60 * 60 * 1000;
 const SKIP_STATUS = new Set(["Canceled", "CanceledUncertain", "Diverted"]);
 
 interface AdbTime {
@@ -71,7 +71,7 @@ function toAirport(a: AdbAirport | undefined): Airport | undefined {
  */
 export function mapAdbFlight(item: AdbFlight, origin: Airport): Flight | null {
   if (item.isCargo || (item.status && SKIP_STATUS.has(item.status))) return null;
-  const type = matchAircraftType(item.aircraft?.model);
+  const type = resolveType(item.aircraft?.model, item.aircraft?.reg, item.aircraft?.modeS);
   if (!type || !item.number) return null;
 
   const depUtc = parseAdbTime(item.departure?.scheduledTime?.utc);
@@ -110,7 +110,8 @@ export function mapAdbFlight(item: AdbFlight, origin: Airport): Flight | null {
       iata: item.airline?.iata,
       icao: item.airline?.icao,
     },
-    aircraft: { typeCode: type.code, model: item.aircraft?.model ?? type.name, reg, modeS: item.aircraft?.modeS },
+    aircraft: { typeCode: type.typeCode, model: item.aircraft?.model ?? type.typeCode, reg, modeS: item.aircraft?.modeS },
+    typeCandidates: type.candidates,
     dep,
     arr,
     distanceNm: Math.round(nm),
@@ -124,7 +125,7 @@ const g = globalThis as unknown as { __adbCache?: Map<string, { at: number; flig
 const cache = (g.__adbCache ??= new Map());
 
 export function createAeroDataBoxProvider(apiKey: string): FlightProvider {
-  const maxOrigins = Number(process.env.AERODATABOX_MAX_AIRPORTS_PER_SEARCH) || 6;
+  const maxOrigins = Number(process.env.AERODATABOX_MAX_AIRPORTS_PER_SEARCH) || 4;
 
   return {
     name: "aerodatabox",

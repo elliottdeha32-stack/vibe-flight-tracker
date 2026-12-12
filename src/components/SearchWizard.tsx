@@ -5,12 +5,14 @@ import { useState } from "react";
 import { MAX_DURATION, MIN_DURATION, toQuery } from "@/lib/query";
 import type { Airport } from "@/lib/types";
 import { AircraftPicker } from "./AircraftPicker";
+import { AirlineFilter } from "./AirlineFilter";
 import { DeparturePicker, type Departure } from "./DeparturePicker";
 import { DurationSlider } from "./DurationSlider";
 import { useHydrated, useLocalStorage } from "./useLocalStorage";
 
-interface LastSearch {
+export interface SearchSettings {
   types: string[];
+  airlines?: string[];
   min: number;
   max: number;
   airport?: Airport;
@@ -22,17 +24,27 @@ const NONE = null;
 
 export function SearchWizard() {
   const hydrated = useHydrated();
-  const [last] = useLocalStorage<LastSearch | null>(LAST_KEY, NONE);
+  const [last] = useLocalStorage<SearchSettings | null>(LAST_KEY, NONE);
   // Remount once hydrated so the form starts from the user's previous search without an SSR mismatch.
-  return <WizardForm key={hydrated ? "client" : "server"} initial={hydrated ? last : null} />;
+  return <SearchForm key={hydrated ? "client" : "server"} initial={hydrated ? last : null} />;
 }
 
-function WizardForm({ initial }: { initial: LastSearch | null }) {
+/** The full search form: used on the home page and, prefilled, in the "Edit search" dropdown on the results page. */
+export function SearchForm({
+  initial,
+  submitLabel = "Search flights",
+  onSubmitted,
+}: {
+  initial: SearchSettings | null;
+  submitLabel?: string;
+  onSubmitted?: () => void;
+}) {
   const router = useRouter();
-  const [, saveLast] = useLocalStorage<LastSearch | null>(LAST_KEY, NONE);
+  const [, saveLast] = useLocalStorage<SearchSettings | null>(LAST_KEY, NONE);
   const [types, setTypes] = useState<string[]>(initial?.types ?? []);
-  const [min, setMin] = useState(initial?.min ?? 60);
-  const [max, setMax] = useState(initial?.max ?? 240);
+  const [airlines, setAirlines] = useState<string[]>(initial?.airlines ?? []);
+  const [min, setMin] = useState(Math.min(initial?.min ?? 60, MAX_DURATION));
+  const [max, setMax] = useState(Math.min(initial?.max ?? 240, MAX_DURATION));
   const [departure, setDeparture] = useState<Departure>(
     initial?.airport
       ? { kind: "airport", airport: initial.airport }
@@ -47,8 +59,18 @@ function WizardForm({ initial }: { initial: LastSearch | null }) {
     if (!ready || !departure) return;
     const airport = departure.kind === "airport" ? departure.airport : undefined;
     const region = departure.kind === "region" ? departure.region : undefined;
-    saveLast({ types, min, max, airport, region });
-    router.push(`/results?${toQuery({ types, minMinutes: min, maxMinutes: max >= MAX_DURATION ? 24 * 60 : max, airport: airport?.icao, region })}`);
+    saveLast({ types, airlines, min, max, airport, region });
+    router.push(
+      `/results?${toQuery({
+        types,
+        airlines,
+        minMinutes: min,
+        maxMinutes: max >= MAX_DURATION ? 24 * 60 : max,
+        airport: airport?.icao,
+        region,
+      })}`,
+    );
+    onSubmitted?.();
   }
 
   return (
@@ -63,7 +85,15 @@ function WizardForm({ initial }: { initial: LastSearch | null }) {
 
       <section className="card">
         <h2>
-          <span className="step">2</span> Flight duration
+          <span className="step">2</span> Airlines <span className="optional">optional</span>
+        </h2>
+        <p className="muted">Only show flights operated by these airlines (ICAO codes). Leave empty for all airlines.</p>
+        <AirlineFilter value={airlines} onChange={setAirlines} />
+      </section>
+
+      <section className="card">
+        <h2>
+          <span className="step">3</span> Flight duration
         </h2>
         <DurationSlider
           min={min}
@@ -77,14 +107,14 @@ function WizardForm({ initial }: { initial: LastSearch | null }) {
 
       <section className="card">
         <h2>
-          <span className="step">3</span> Departure
+          <span className="step">4</span> Departure
         </h2>
         <DeparturePicker value={departure} onChange={setDeparture} />
       </section>
 
       <div className="row center">
         <button className="btn primary large" onClick={search} disabled={!ready}>
-          Search flights
+          {submitLabel}
         </button>
       </div>
       {!ready && (
