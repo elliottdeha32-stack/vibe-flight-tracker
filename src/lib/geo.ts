@@ -40,37 +40,6 @@ export function hashString(s: string): number {
   return h >>> 0;
 }
 
-/** Points along the great circle between two coordinates, longitudes unwrapped so lines don't jump across the antimeridian. */
-export function greatCircle(lat1: number, lon1: number, lat2: number, lon2: number, steps = 40): [number, number][] {
-  const φ1 = toRad(lat1);
-  const λ1 = toRad(lon1);
-  const φ2 = toRad(lat2);
-  const λ2 = toRad(lon2);
-  const d =
-    2 *
-    Math.asin(
-      Math.sqrt(Math.sin((φ2 - φ1) / 2) ** 2 + Math.cos(φ1) * Math.cos(φ2) * Math.sin((λ2 - λ1) / 2) ** 2),
-    );
-  if (d < 1e-9) return [[lat1, lon1]];
-  const pts: [number, number][] = [];
-  let prevLon = lon1;
-  for (let i = 0; i <= steps; i++) {
-    const f = i / steps;
-    const A = Math.sin((1 - f) * d) / Math.sin(d);
-    const B = Math.sin(f * d) / Math.sin(d);
-    const x = A * Math.cos(φ1) * Math.cos(λ1) + B * Math.cos(φ2) * Math.cos(λ2);
-    const y = A * Math.cos(φ1) * Math.sin(λ1) + B * Math.cos(φ2) * Math.sin(λ2);
-    const z = A * Math.sin(φ1) + B * Math.sin(φ2);
-    const lat = (Math.atan2(z, Math.sqrt(x * x + y * y)) * 180) / Math.PI;
-    let lon = (Math.atan2(y, x) * 180) / Math.PI;
-    while (lon - prevLon > 180) lon -= 360;
-    while (lon - prevLon < -180) lon += 360;
-    prevLon = lon;
-    pts.push([lat, lon]);
-  }
-  return pts;
-}
-
 export function shuffle<T>(items: readonly T[], rand: () => number = Math.random): T[] {
   const a = items.slice();
   for (let i = a.length - 1; i > 0; i--) {

@@ -9,25 +9,19 @@ import { WxDot } from "./WxDot";
 export function FlightCard({
   flight,
   metars,
-  selected,
-  onSelect,
   onExport,
-  photo = true,
 }: {
   flight: Flight;
   metars: Record<string, MetarInfo>;
-  selected?: boolean;
-  onSelect?: () => void;
   onExport: () => void;
-  photo?: boolean;
 }) {
   const { dep, arr, aircraft, airline } = flight;
   const localDep = formatLocalTime(dep.scheduledLocal);
   const gate = [dep.terminal && `T${dep.terminal}`, dep.gate && `Gate ${dep.gate}`].filter(Boolean).join(" · ");
 
   return (
-    <article className={`flight-card ${selected ? "selected" : ""}`} onClick={onSelect}>
-      {photo && <AircraftPhoto reg={aircraft.reg} hex={aircraft.modeS} />}
+    <article className="flight-card">
+      <AircraftPhoto reg={aircraft.reg} hex={aircraft.modeS} />
       <div className="flight-body">
         <div className="flight-top">
           <strong>{airline.name}</strong>
@@ -64,13 +58,7 @@ export function FlightCard({
           <span className="muted">{formatAgo(dep.scheduledUtc)}</span>
         </div>
       </div>
-      <button
-        className="btn primary"
-        onClick={(e) => {
-          e.stopPropagation();
-          onExport();
-        }}
-      >
+      <button className="btn primary" onClick={onExport}>
         Export to SimBrief
       </button>
     </article>

@@ -1,6 +1,6 @@
 # Simple Flights
 
-Pick an aircraft (or a whole family), a flight-duration range and a departure airport or region. Get recent real-world flights on a map or as a random list of 10, with live METAR colouring, aircraft photos, and one-click export to SimBrief.
+Pick an aircraft (or a whole family), a flight-duration range and a departure airport or region. Get a refreshable list of 10 recent real-world flights with live METAR colouring, aircraft photos, and one-click export to SimBrief.
 
 ## Run it
 
@@ -24,10 +24,9 @@ npm run dev                   # http://localhost:3000
 
 ## Other data sources
 
-- **Weather**: [aviationweather.gov](https://aviationweather.gov/data/api/) METARs, cached 5 minutes. Markers: green VFR, blue MVFR, red IFR, magenta LIFR, grey no METAR.
+- **Weather**: [aviationweather.gov](https://aviationweather.gov/data/api/) METARs, cached 5 minutes. Airport dots: green VFR, blue MVFR, red IFR, magenta LIFR, grey no METAR.
 - **Photos**: [Planespotters.net](https://www.planespotters.net/photo/api) by registration (credited and linked). JetPhotos has no public API.
 - **Airports**: [OurAirports](https://ourairports.com/data/) (public domain), committed as `data/airports.json`. Regenerate with `npm run build:airports`.
-- **Map**: OpenStreetMap tiles by default; override with `NEXT_PUBLIC_MAP_TILE_URL` for production.
 
 ## SimBrief export
 
