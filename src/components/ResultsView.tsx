@@ -91,6 +91,7 @@ export function ResultsView() {
 
   const { params } = parsed;
   const origin = data?.origin;
+  const destination = data?.destination;
   const regionName = params.region ? getRegion(params.region)?.name : undefined;
 
   // With more routes than fit on screen, Refresh reshuffles; otherwise it re-queries for newer flights.
@@ -104,7 +105,9 @@ export function ResultsView() {
       <div className="results-bar">
         <div>
           <h1 className="results-title">
-            {origin ? `${origin.city ?? origin.name} (${origin.icao})` : (regionName ?? "Flights")}
+            {origin
+              ? `${origin.city ?? origin.name} (${origin.icao})${destination ? ` → ${destination.city ?? destination.name} (${destination.icao})` : ""}`
+              : (regionName ?? "Flights")}
           </h1>
           <div className="muted small">
             {params.types.join(", ")} · {formatDuration(params.minMinutes)}–{formatDuration(params.maxMinutes)}
@@ -131,6 +134,7 @@ export function ResultsView() {
               min: params.minMinutes,
               max: params.maxMinutes,
               airport: origin,
+              destination,
               region: params.region,
             }}
             submitLabel="Update results"

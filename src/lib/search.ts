@@ -19,6 +19,7 @@ export function matchesCriteria(f: Flight, p: FlightSearchParams, now: Date): bo
     // An unverified variant (A320 or A320neo?) is only shown if the user selected every possibility.
     (f.typeCandidates ?? [f.aircraft.typeCode]).every((c) => p.types.includes(c)) &&
     (p.airlines.length === 0 || (!!f.airline.icao && p.airlines.includes(f.airline.icao.toUpperCase()))) &&
+    (!p.destination || f.arr.airport.icao.toUpperCase() === p.destination) &&
     f.blockMinutes >= p.minMinutes &&
     f.blockMinutes <= p.maxMinutes &&
     age <= MAX_AGE_DAYS * 86400000
@@ -57,10 +58,15 @@ export async function searchFlights(
   const warnings: string[] = [];
 
   let origin: Airport | undefined;
+  let destination: Airport | undefined;
   let queue: Airport[];
   if (params.airport) {
     origin = getAirport(params.airport);
     if (!origin) throw new SearchInputError(`Unknown airport: ${params.airport}`);
+    if (params.destination) {
+      destination = getAirport(params.destination);
+      if (!destination) throw new SearchInputError(`Unknown airport: ${params.destination}`);
+    }
     queue = [origin];
   } else {
     const region = getRegion(params.region ?? "");
@@ -99,6 +105,7 @@ export async function searchFlights(
     flights: arrange([...found.values()], !params.airport, limit),
     source: provider.name,
     origin,
+    destination,
     region: params.region,
     generatedAt: now.toISOString(),
     warnings,

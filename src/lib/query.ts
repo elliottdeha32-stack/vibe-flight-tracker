@@ -21,8 +21,10 @@ export function toQuery(p: FlightSearchParams): string {
   if (p.airlines.length) q.set("airlines", p.airlines.join(","));
   q.set("min", String(p.minMinutes));
   q.set("max", String(p.maxMinutes));
-  if (p.airport) q.set("airport", p.airport);
-  else if (p.region) q.set("region", p.region);
+  if (p.airport) {
+    q.set("airport", p.airport);
+    if (p.destination) q.set("destination", p.destination);
+  } else if (p.region) q.set("region", p.region);
   return q.toString();
 }
 
@@ -49,7 +51,10 @@ export function parseQuery(src: Source): { params: FlightSearchParams } | { erro
   const region = src.get("region")?.trim().toLowerCase() || undefined;
   if (!airport && !region) return { error: "Choose a departure airport or region." };
 
-  return { params: { types, airlines, minMinutes: min, maxMinutes: max, airport, region } };
+  const destination = airport ? src.get("destination")?.trim().toUpperCase() || undefined : undefined;
+  if (destination && destination === airport) return { error: "Departure and arrival airports must differ." };
+
+  return { params: { types, airlines, minMinutes: min, maxMinutes: max, airport, destination, region } };
 }
 
 export function formatDuration(minutes: number): string {

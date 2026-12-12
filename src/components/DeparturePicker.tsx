@@ -6,8 +6,15 @@ import type { Airport } from "@/lib/types";
 
 export type Departure = { kind: "airport"; airport: Airport } | { kind: "region"; region: string } | null;
 
-export function DeparturePicker({ value, onChange }: { value: Departure; onChange: (d: Departure) => void }) {
-  const [mode, setMode] = useState<"airport" | "region">(value?.kind === "region" ? "region" : "airport");
+function AirportSearch({
+  selected,
+  onSelect,
+  label,
+}: {
+  selected: Airport | null;
+  onSelect: (a: Airport | null) => void;
+  label: string;
+}) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Airport[]>([]);
   const [open, setOpen] = useState(false);
@@ -29,31 +36,15 @@ export function DeparturePicker({ value, onChange }: { value: Departure; onChang
     return () => clearTimeout(timer);
   }, [query]);
 
-  const switchMode = (next: "airport" | "region") => {
-    setMode(next);
-    if (value && value.kind !== next) onChange(null);
-  };
-
   const visible = query.trim().length >= 2 ? results : [];
 
   return (
-    <div className="stack">
-      <div className="segmented" role="tablist">
-        <button type="button" role="tab" aria-selected={mode === "airport"} className={mode === "airport" ? "active" : ""} onClick={() => switchMode("airport")}>
-          Specific airport
-        </button>
-        <button type="button" role="tab" aria-selected={mode === "region"} className={mode === "region" ? "active" : ""} onClick={() => switchMode("region")}>
-          Region
-        </button>
-      </div>
-
-      {mode === "airport" ? (
         <div className="stack tight">
-          {value?.kind === "airport" && (
+          {selected && (
             <div className="selected-airport">
-              <strong>{value.airport.icao}</strong>
-              {value.airport.iata && <span className="muted"> / {value.airport.iata}</span>} — {value.airport.name}
-              <button type="button" className="chip-x" aria-label="Clear airport" onClick={() => onChange(null)}>
+              <strong>{selected.icao}</strong>
+              {selected.iata && <span className="muted"> / {selected.iata}</span>} — {selected.name}
+              <button type="button" className="chip-x" aria-label={`Clear ${label.toLowerCase()}`} onClick={() => onSelect(null)}>
                 ✕
               </button>
             </div>
@@ -68,7 +59,7 @@ export function DeparturePicker({ value, onChange }: { value: Departure; onChang
               onFocus={() => setOpen(true)}
               onBlur={() => setTimeout(() => setOpen(false), 120)}
               placeholder="Search by ICAO, IATA, city or name (e.g. EGLL, Heathrow)"
-              aria-label="Departure airport"
+              aria-label={label}
               autoComplete="off"
             />
             {open && visible.length > 0 && (
@@ -79,7 +70,7 @@ export function DeparturePicker({ value, onChange }: { value: Departure; onChang
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
-                        onChange({ kind: "airport", airport: a });
+                        onSelect(a);
                         setQuery("");
                         setOpen(false);
                       }}
@@ -98,6 +89,51 @@ export function DeparturePicker({ value, onChange }: { value: Departure; onChang
             )}
           </div>
         </div>
+  );
+}
+
+export function DeparturePicker({
+  value,
+  onChange,
+  arrival,
+  onArrivalChange,
+}: {
+  value: Departure;
+  onChange: (d: Departure) => void;
+  arrival: Airport | null;
+  onArrivalChange: (a: Airport | null) => void;
+}) {
+  const [mode, setMode] = useState<"airport" | "region">(value?.kind === "region" ? "region" : "airport");
+
+  const switchMode = (next: "airport" | "region") => {
+    setMode(next);
+    if (value && value.kind !== next) onChange(null);
+    if (next === "region") onArrivalChange(null);
+  };
+
+  return (
+    <div className="stack">
+      <div className="segmented" role="tablist">
+        <button type="button" role="tab" aria-selected={mode === "airport"} className={mode === "airport" ? "active" : ""} onClick={() => switchMode("airport")}>
+          Specific airport
+        </button>
+        <button type="button" role="tab" aria-selected={mode === "region"} className={mode === "region" ? "active" : ""} onClick={() => switchMode("region")}>
+          Region
+        </button>
+      </div>
+
+      {mode === "airport" ? (
+        <>
+          <AirportSearch
+            label="Departure airport"
+            selected={value?.kind === "airport" ? value.airport : null}
+            onSelect={(a) => onChange(a ? { kind: "airport", airport: a } : null)}
+          />
+          <p className="muted">
+            Arrival airport <span className="optional">optional</span>: only show flights to this airport.
+          </p>
+          <AirportSearch label="Arrival airport" selected={arrival} onSelect={onArrivalChange} />
+        </>
       ) : (
         <div className="chips">
           {REGIONS.map((r) => (

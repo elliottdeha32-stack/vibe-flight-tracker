@@ -54,6 +54,8 @@ export interface FlightSearchParams {
   minMinutes: number;
   maxMinutes: number;
   airport?: string;
+  /** Optional arrival airport ICAO; only valid together with `airport` */
+  destination?: string;
   region?: string;
 }
 
@@ -61,6 +63,7 @@ export interface FlightSearchResult {
   flights: Flight[];
   source: "aerodatabox" | "demo";
   origin?: Airport;
+  destination?: Airport;
   region?: string;
   generatedAt: string;
   warnings: string[];

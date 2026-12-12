@@ -30,6 +30,17 @@ describe("query parsing", () => {
 describe("searchFlights (demo provider)", () => {
   const now = new Date("2026-12-11T12:00:00Z");
 
+  it("filters by arrival airport when given", async () => {
+    const base = { types: ["A319", "A320", "A321"], airlines: [], minMinutes: 30, maxMinutes: 840, airport: "EGLL" };
+    const all = await searchFlights(base, { now });
+    const dest = all.flights[0].arr.airport.icao;
+    const res = await searchFlights({ ...base, destination: dest }, { now });
+    expect(res.destination?.icao).toBe(dest);
+    expect(res.flights.length).toBeGreaterThan(0);
+    for (const f of res.flights) expect(f.arr.airport.icao).toBe(dest);
+    expect(parseQuery(new URLSearchParams(`types=A320&airport=EGLL&destination=EGLL`))).toHaveProperty("error");
+  });
+
   it("returns only flights matching type and duration from the chosen airport", async () => {
     const res = await searchFlights(
       { types: ["A319", "A320", "A321"], airlines: [], minMinutes: 60, maxMinutes: 180, airport: "EGLL" },

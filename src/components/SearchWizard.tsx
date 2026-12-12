@@ -16,6 +16,7 @@ export interface SearchSettings {
   min: number;
   max: number;
   airport?: Airport;
+  destination?: Airport;
   region?: string;
 }
 
@@ -53,13 +54,17 @@ export function SearchForm({
         : null,
   );
 
-  const ready = types.length > 0 && departure !== null;
+  const [arrival, setArrival] = useState<Airport | null>(initial?.destination ?? null);
+  const sameAirport = departure?.kind === "airport" && arrival?.icao === departure.airport.icao;
+
+  const ready = !sameAirport && types.length > 0 && departure !== null;
 
   function search() {
     if (!ready || !departure) return;
     const airport = departure.kind === "airport" ? departure.airport : undefined;
     const region = departure.kind === "region" ? departure.region : undefined;
-    saveLast({ types, airlines, min, max, airport, region });
+    const destination = airport ? (arrival ?? undefined) : undefined;
+    saveLast({ types, airlines, min, max, airport, destination, region });
     router.push(
       `/results?${toQuery({
         types,
@@ -67,6 +72,7 @@ export function SearchForm({
         minMinutes: min,
         maxMinutes: max >= MAX_DURATION ? 24 * 60 : max,
         airport: airport?.icao,
+        destination: destination?.icao,
         region,
       })}`,
     );
@@ -109,7 +115,7 @@ export function SearchForm({
         <h2>
           <span className="step">4</span> Departure
         </h2>
-        <DeparturePicker value={departure} onChange={setDeparture} />
+        <DeparturePicker value={departure} onChange={setDeparture} arrival={arrival} onArrivalChange={setArrival} />
       </section>
 
       <div className="row center">
@@ -119,7 +125,11 @@ export function SearchForm({
       </div>
       {!ready && (
         <p className="muted center-text">
-          {types.length === 0 ? "Choose at least one aircraft type" : "Choose a departure airport or region"} to search.
+          {types.length === 0
+            ? "Choose at least one aircraft type to search."
+            : sameAirport
+              ? "Departure and arrival airports must differ."
+              : "Choose a departure airport or region to search."}
         </p>
       )}
     </div>
