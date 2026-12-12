@@ -1,0 +1,169 @@
+import { matchAircraftType } from "../aircraft";
+import { getAirport } from "../airports";
+import { distanceNm, estimateBlockMinutes } from "../geo";
+import type { Airport, Flight, FlightEndpoint } from "../types";
+import { ProviderError, type DepartureOptions, type FlightProvider } from "./types";
+
+const HOST = "aerodatabox.p.rapidapi.com";
+const TTL_MS = 15 * 60 * 1000;
+const SKIP_STATUS = new Set(["Canceled", "CanceledUncertain", "Diverted"]);
+
+interface AdbTime {
+  utc?: string;
+  local?: string;
+}
+interface AdbAirport {
+  icao?: string;
+  iata?: string;
+  name?: string;
+  shortName?: string;
+  municipalityName?: string;
+  countryCode?: string;
+  location?: { lat: number; lon: number };
+}
+interface AdbMovement {
+  airport?: AdbAirport;
+  scheduledTime?: AdbTime;
+  revisedTime?: AdbTime;
+  terminal?: string;
+  gate?: string;
+}
+export interface AdbFlight {
+  number?: string;
+  callSign?: string;
+  status?: string;
+  isCargo?: boolean;
+  departure?: AdbMovement;
+  arrival?: AdbMovement;
+  movement?: AdbMovement;
+  aircraft?: { reg?: string; modeS?: string; model?: string };
+  airline?: { name?: string; iata?: string; icao?: string };
+}
+
+/** AeroDataBox times look like "2026-12-11 21:35Z" or "2026-12-11 22:35+01:00". */
+export function parseAdbTime(t: string | undefined): string | undefined {
+  if (!t) return undefined;
+  const d = new Date(t.replace(" ", "T"));
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+}
+
+function toAirport(a: AdbAirport | undefined): Airport | undefined {
+  if (!a?.icao) return undefined;
+  const known = getAirport(a.icao);
+  if (known) return known;
+  if (!a.location) return undefined;
+  return {
+    icao: a.icao,
+    iata: a.iata,
+    name: a.name ?? a.shortName ?? a.icao,
+    city: a.municipalityName,
+    country: a.countryCode ?? "",
+    lat: a.location.lat,
+    lon: a.location.lon,
+    type: "M",
+  };
+}
+
+/**
+ * Maps one FIDS departure (requested with withLeg=true) to a Flight.
+ * With withLeg the departure airport is omitted when it equals the requested one, so we fall back to `origin`.
+ * Returns null for flights we can't use (cancelled, unknown aircraft, missing times/airports).
+ */
+export function mapAdbFlight(item: AdbFlight, origin: Airport): Flight | null {
+  if (item.isCargo || (item.status && SKIP_STATUS.has(item.status))) return null;
+  const type = matchAircraftType(item.aircraft?.model);
+  if (!type || !item.number) return null;
+
+  const depUtc = parseAdbTime(item.departure?.scheduledTime?.utc);
+  const arrAirport = toAirport(item.arrival?.airport);
+  if (!depUtc || !arrAirport) return null;
+  const depAirport = toAirport(item.departure?.airport) ?? origin;
+
+  const nm = distanceNm(depAirport.lat, depAirport.lon, arrAirport.lat, arrAirport.lon);
+  const arrUtc = parseAdbTime(item.arrival?.scheduledTime?.utc);
+  let blockMinutes = arrUtc ? Math.round((Date.parse(arrUtc) - Date.parse(depUtc)) / 60000) : NaN;
+  const blockEstimated = !(blockMinutes >= 20 && blockMinutes <= 20 * 60);
+  if (blockEstimated) blockMinutes = estimateBlockMinutes(nm);
+
+  const dep: FlightEndpoint = {
+    airport: depAirport,
+    scheduledUtc: depUtc,
+    scheduledLocal: item.departure?.scheduledTime?.local,
+    gate: item.departure?.gate,
+    terminal: item.departure?.terminal,
+  };
+  const arr: FlightEndpoint = {
+    airport: arrAirport,
+    scheduledUtc: arrUtc ?? new Date(Date.parse(depUtc) + blockMinutes * 60000).toISOString(),
+    scheduledLocal: item.arrival?.scheduledTime?.local,
+    gate: item.arrival?.gate,
+    terminal: item.arrival?.terminal,
+  };
+
+  const reg = item.aircraft?.reg;
+  return {
+    id: `${item.number.replace(/\s+/g, "")}-${depUtc}-${reg ?? depAirport.icao}`,
+    number: item.number,
+    callsign: item.callSign,
+    airline: {
+      name: item.airline?.name ?? item.airline?.icao ?? item.airline?.iata ?? "Unknown airline",
+      iata: item.airline?.iata,
+      icao: item.airline?.icao,
+    },
+    aircraft: { typeCode: type.code, model: item.aircraft?.model ?? type.name, reg, modeS: item.aircraft?.modeS },
+    dep,
+    arr,
+    distanceNm: Math.round(nm),
+    blockMinutes,
+    blockEstimated,
+    status: item.status,
+  };
+}
+
+const g = globalThis as unknown as { __adbCache?: Map<string, { at: number; flights: Flight[] }> };
+const cache = (g.__adbCache ??= new Map());
+
+export function createAeroDataBoxProvider(apiKey: string): FlightProvider {
+  const maxOrigins = Number(process.env.AERODATABOX_MAX_AIRPORTS_PER_SEARCH) || 6;
+
+  return {
+    name: "aerodatabox",
+    maxOriginsPerSearch: maxOrigins,
+    maxRounds: 2,
+    async getDepartures(origin: Airport, opts: DepartureOptions) {
+      const hit = cache.get(origin.icao);
+      if (hit && opts.now.getTime() - hit.at < TTL_MS) return hit.flights;
+
+      // Last 12 hours (the endpoint's maximum window), relative to the airport's own clock.
+      const query = new URLSearchParams({
+        offsetMinutes: "-720",
+        durationMinutes: "720",
+        direction: "Departure",
+        withLeg: "true",
+        withCancelled: "false",
+        withCodeshared: "false",
+        withCargo: "false",
+        withPrivate: "false",
+      });
+      const res = await fetch(`https://${HOST}/flights/airports/icao/${origin.icao}?${query}`, {
+        headers: { "X-RapidAPI-Key": apiKey, "X-RapidAPI-Host": HOST },
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (res.status === 401 || res.status === 403) {
+        throw new ProviderError("AeroDataBox rejected the API key (check RAPIDAPI_KEY and your subscription).", "auth");
+      }
+      if (res.status === 429) {
+        throw new ProviderError("AeroDataBox rate limit reached; try again shortly.", "rate-limit");
+      }
+      if (res.status === 204 || res.status === 404) return [];
+      if (!res.ok) throw new ProviderError(`AeroDataBox returned HTTP ${res.status} for ${origin.icao}.`, "upstream");
+
+      const body = (await res.json()) as { departures?: AdbFlight[] | null };
+      const flights = (body.departures ?? [])
+        .map((f) => mapAdbFlight(f, origin))
+        .filter((f): f is Flight => f !== null);
+      cache.set(origin.icao, { at: opts.now.getTime(), flights });
+      return flights;
+    },
+  };
+}

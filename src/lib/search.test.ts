@@ -1,0 +1,55 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { parseQuery, toQuery } from "./query";
+import { searchFlights } from "./search";
+
+beforeAll(() => {
+  process.env.FLIGHT_PROVIDER = "demo";
+});
+
+describe("query parsing", () => {
+  it("round-trips search params", () => {
+    const params = { types: ["A319", "A320"], minMinutes: 60, maxMinutes: 180, airport: "EGLL" };
+    const parsed = parseQuery(new URLSearchParams(toQuery(params)));
+    expect(parsed).toEqual({ params: { ...params, region: undefined } });
+  });
+
+  it("rejects bad input", () => {
+    expect(parseQuery(new URLSearchParams("types=ZZZZ&airport=EGLL"))).toHaveProperty("error");
+    expect(parseQuery(new URLSearchParams("types=A320"))).toHaveProperty("error");
+    expect(parseQuery(new URLSearchParams("types=A320&airport=EGLL&min=200&max=100"))).toHaveProperty("error");
+  });
+});
+
+describe("searchFlights (demo provider)", () => {
+  const now = new Date("2026-12-11T12:00:00Z");
+
+  it("returns only flights matching type and duration from the chosen airport", async () => {
+    const res = await searchFlights(
+      { types: ["A319", "A320", "A321"], minMinutes: 60, maxMinutes: 180, airport: "EGLL" },
+      { now },
+    );
+    expect(res.source).toBe("demo");
+    expect(res.flights.length).toBeGreaterThan(0);
+    for (const f of res.flights) {
+      expect(f.dep.airport.icao).toBe("EGLL");
+      expect(["A319", "A320", "A321"]).toContain(f.aircraft.typeCode);
+      expect(f.blockMinutes).toBeGreaterThanOrEqual(60);
+      expect(f.blockMinutes).toBeLessThanOrEqual(180);
+      expect(Date.parse(f.dep.scheduledUtc)).toBeLessThanOrEqual(now.getTime());
+    }
+    const times = res.flights.map((f) => Date.parse(f.dep.scheduledUtc));
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+  });
+
+  it("spreads region searches across several departure airports in that region", async () => {
+    const res = await searchFlights({ types: ["B738", "A320"], minMinutes: 60, maxMinutes: 240, region: "jp" }, { now });
+    const origins = new Set(res.flights.map((f) => f.dep.airport.icao));
+    expect(origins.size).toBeGreaterThan(3);
+    for (const f of res.flights) expect(f.dep.airport.country).toBe("JP");
+  });
+
+  it("rejects unknown airports and regions", async () => {
+    await expect(searchFlights({ types: ["A320"], minMinutes: 0, maxMinutes: 600, airport: "ZZZZ" })).rejects.toThrow();
+    await expect(searchFlights({ types: ["A320"], minMinutes: 0, maxMinutes: 600, region: "mars" })).rejects.toThrow();
+  });
+});
