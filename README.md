@@ -1,6 +1,6 @@
 # Simple Flights
 
-Pick an aircraft (or a whole family), optionally airlines by ICAO code, a flight-duration range and a departure airport or region. Get a refreshable list of 10 routes, each with the recent flights (registrations) that operate it, with live METAR colouring, aircraft photos, and one-click export to SimBrief.
+Pick an aircraft (or a whole family), optionally airlines by ICAO code, a flight-duration range, a departure airport (optionally an arrival airport) and whether to look back 12 or 24 hours. Get a refreshable list of 10 routes, each with the recent flights (registrations) that operate it, with live METAR colouring, aircraft photos, and one-click export to SimBrief.
 
 ## Run it
 
@@ -14,13 +14,13 @@ npm run dev                   # http://localhost:3000
 
 | Mode | When | Notes |
 | --- | --- | --- |
-| **AeroDataBox** (live) | `RAPIDAPI_KEY` is set | Last 12 h of departures per airport via the [RapidAPI listing](https://rapid.aerodatabox.com/). Registration, gate and terminal appear when AeroDataBox has them. |
+| **AeroDataBox** (live) | `RAPIDAPI_KEY` is set | Last 12 h or 24 h of departures from the chosen airport via the [RapidAPI listing](https://rapid.aerodatabox.com/). Registration, gate and terminal appear when AeroDataBox has them. |
 | **Demo** | no key | Generated, plausible flights so the app is usable offline. The UI shows a "demo data" banner. |
 
-- The free RapidAPI plan allows roughly 400 API units a month (one airport lookup costs a couple), so searches are cached and region sweeps are capped. Watch your usage on RapidAPI.
+- The free RapidAPI plan allows roughly 400 API units a month (one airport lookup costs a couple), so searches are cached. Watch your usage on RapidAPI.
 - Flights older than 5 years are never shown (`MAX_AGE_DAYS` in `src/lib/search.ts`).
 - Duration is the scheduled block time (arrival − departure); if the arrival time is missing it is estimated from distance and marked "est.".
-- Region searches sample several large airports per search (`AERODATABOX_MAX_AIRPORTS_PER_SEARCH`, default 4, up to two rounds). Each airport is one API call; results are cached for 60 minutes.
+- The AeroDataBox endpoint returns at most 12 hours per call, so a 12 h search is one API call and a 24 h search is two (the last 12 h, then the 12 h before). Each 12-hour block is cached per airport for 60 minutes, so a 24 h search right after a 12 h one at the same airport only costs one extra call.
 - Aircraft models from AeroDataBox are mapped to ICAO/SimBrief type codes in `src/lib/aircraft.ts`; flights with unrecognised models are skipped.
 - **Variant accuracy (ceo vs neo, 777-300 vs 300ER, …):** the feed's model text is unreliable (a neo is often reported as plain "Airbus A320", and occasionally the reverse). Every flight is therefore checked against a bundled airframe database (`data/airframes.json`, built from the [OpenSky aircraft database](https://opensky-network.org/data/aircraft) by `npm run build:airframes`), looked up by registration, then Mode-S hex. The airframe's real type wins. If a generic model can't be verified (no registration/hex, or an airframe not in the database) the flight is only shown when *all* possible variants are selected, labelled "variant unverified", and the export dialog asks which variant to plan with. Re-run the script occasionally to pick up new airframes.
 
@@ -46,4 +46,4 @@ npm run typecheck
 npm run lint
 ```
 
-Adding a region: add an entry to `REGIONS` in `src/lib/regions.ts` (list of ISO country codes). Adding an aircraft type: add it to `AIRCRAFT_TYPES` and a group in `src/lib/aircraft.ts`.
+Adding an aircraft type: add it to `AIRCRAFT_TYPES` and a group in `src/lib/aircraft.ts`.

@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { REGIONS } from "@/lib/regions";
 import type { Airport } from "@/lib/types";
 
-export type Departure = { kind: "airport"; airport: Airport } | { kind: "region"; region: string } | null;
+import { SEARCH_HOURS, type SearchHours } from "@/lib/types";
 
 function AirportSearch({
   selected,
@@ -97,58 +96,39 @@ export function DeparturePicker({
   onChange,
   arrival,
   onArrivalChange,
+  hours,
+  onHoursChange,
 }: {
-  value: Departure;
-  onChange: (d: Departure) => void;
+  value: Airport | null;
+  onChange: (a: Airport | null) => void;
   arrival: Airport | null;
   onArrivalChange: (a: Airport | null) => void;
+  hours: SearchHours;
+  onHoursChange: (h: SearchHours) => void;
 }) {
-  const [mode, setMode] = useState<"airport" | "region">(value?.kind === "region" ? "region" : "airport");
-
-  const switchMode = (next: "airport" | "region") => {
-    setMode(next);
-    if (value && value.kind !== next) onChange(null);
-    if (next === "region") onArrivalChange(null);
-  };
-
   return (
     <div className="stack">
-      <div className="segmented" role="tablist">
-        <button type="button" role="tab" aria-selected={mode === "airport"} className={mode === "airport" ? "active" : ""} onClick={() => switchMode("airport")}>
-          Specific airport
-        </button>
-        <button type="button" role="tab" aria-selected={mode === "region"} className={mode === "region" ? "active" : ""} onClick={() => switchMode("region")}>
-          Region
-        </button>
+      <AirportSearch label="Departure airport" selected={value} onSelect={onChange} />
+      <p className="muted">
+        Arrival airport <span className="optional">optional</span>: only show flights to this airport.
+      </p>
+      <AirportSearch label="Arrival airport" selected={arrival} onSelect={onArrivalChange} />
+      <p className="muted">Show flights that departed in the last:</p>
+      <div className="segmented" role="radiogroup" aria-label="Search window">
+        {SEARCH_HOURS.map((h) => (
+          <button
+            key={h}
+            type="button"
+            role="radio"
+            aria-checked={hours === h}
+            className={hours === h ? "active" : ""}
+            onClick={() => onHoursChange(h)}
+          >
+            {h} hours
+          </button>
+        ))}
       </div>
-
-      {mode === "airport" ? (
-        <>
-          <AirportSearch
-            label="Departure airport"
-            selected={value?.kind === "airport" ? value.airport : null}
-            onSelect={(a) => onChange(a ? { kind: "airport", airport: a } : null)}
-          />
-          <p className="muted">
-            Arrival airport <span className="optional">optional</span>: only show flights to this airport.
-          </p>
-          <AirportSearch label="Arrival airport" selected={arrival} onSelect={onArrivalChange} />
-        </>
-      ) : (
-        <div className="chips">
-          {REGIONS.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              className={`chip big ${value?.kind === "region" && value.region === r.id ? "all" : "none"}`}
-              aria-pressed={value?.kind === "region" && value.region === r.id}
-              onClick={() => onChange({ kind: "region", region: r.id })}
-            >
-              {r.name}
-            </button>
-          ))}
-        </div>
-      )}
+      {hours > 12 && <p className="muted small">Looking back 24 hours uses twice the API calls of a 12-hour search.</p>}
     </div>
   );
 }

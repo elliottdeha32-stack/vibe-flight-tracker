@@ -77,11 +77,12 @@ function generate(origin: Airport, opts: DepartureOptions): Flight[] {
   // Stable for a few hours so refreshing the page doesn't reshuffle the "latest flights" underneath the user.
   const bucket = Math.floor(opts.now.getTime() / (3 * 3600 * 1000));
   const wanted = opts.airlines ?? [];
-  const rand = mulberry32(hashString(`${origin.icao}:${bucket}:${[...opts.types].sort().join(",")}:${[...wanted].sort().join(",")}`));
+  const rand = mulberry32(hashString(`${origin.icao}:${bucket}:${opts.hours}:${[...opts.types].sort().join(",")}:${[...wanted].sort().join(",")}`));
   const flights: Flight[] = [];
   const types = opts.types.length ? opts.types : ["A320"];
 
-  for (let i = 0; i < 24; i++) {
+  // Roughly two flights per hour of the search window.
+  for (let i = 0; i < opts.hours * 2; i++) {
     const type = getAircraftType(types[i % types.length]);
     if (!type) continue;
     const [minNm, maxNm] = type.rangeNm;
@@ -105,7 +106,7 @@ function generate(origin: Airport, opts: DepartureOptions): Flight[] {
 
     const nm = distanceNm(origin.lat, origin.lon, dest.lat, dest.lon);
     const block = estimateBlockMinutes(nm) + Math.round((rand() - 0.5) * 10);
-    const minutesAgo = 20 + Math.floor((rand() * 11.5 * 60) / 5) * 5;
+    const minutesAgo = 20 + Math.floor((rand() * (opts.hours - 0.5) * 60) / 5) * 5;
     const dep = new Date(Math.floor((opts.now.getTime() - minutesAgo * 60000) / 300000) * 300000);
     const arr = new Date(dep.getTime() + block * 60000);
     const num = 1 + Math.floor(rand() * 9000);
@@ -131,8 +132,6 @@ function generate(origin: Airport, opts: DepartureOptions): Flight[] {
 
 export const demoProvider: FlightProvider = {
   name: "demo",
-  maxOriginsPerSearch: 12,
-  maxRounds: 1,
   async getDepartures(origin, opts) {
     return generate(origin, opts);
   },
