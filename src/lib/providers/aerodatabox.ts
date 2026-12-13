@@ -121,50 +121,60 @@ export function mapAdbFlight(item: AdbFlight, origin: Airport): Flight | null {
   };
 }
 
+/** The endpoint returns at most 12 hours per call, so longer searches are made of several 12-hour blocks. */
+const BLOCK_MINUTES = 720;
+
 const g = globalThis as unknown as { __adbCache?: Map<string, { at: number; flights: Flight[] }> };
 const cache = (g.__adbCache ??= new Map());
 
-export function createAeroDataBoxProvider(apiKey: string): FlightProvider {
-  const maxOrigins = Number(process.env.AERODATABOX_MAX_AIRPORTS_PER_SEARCH) || 4;
+async function fetchBlock(apiKey: string, origin: Airport, block: number, now: Date): Promise<Flight[]> {
+  // Cached per airport and block, so a 24 h search right after a 12 h one only costs one extra call.
+  const key = `${origin.icao}:${block}`;
+  const hit = cache.get(key);
+  if (hit && now.getTime() - hit.at < TTL_MS) return hit.flights;
 
+  // Block 0 is the last 12 hours, block 1 the 12 hours before that, … relative to the airport's own clock.
+  const query = new URLSearchParams({
+    offsetMinutes: String(-BLOCK_MINUTES * (block + 1)),
+    durationMinutes: String(BLOCK_MINUTES),
+    direction: "Departure",
+    withLeg: "true",
+    withCancelled: "false",
+    withCodeshared: "false",
+    withCargo: "false",
+    withPrivate: "false",
+  });
+  const res = await fetch(`https://${HOST}/flights/airports/icao/${origin.icao}?${query}`, {
+    headers: { "X-RapidAPI-Key": apiKey, "X-RapidAPI-Host": HOST },
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (res.status === 401 || res.status === 403) {
+    throw new ProviderError("AeroDataBox rejected the API key (check RAPIDAPI_KEY and your subscription).", "auth");
+  }
+  if (res.status === 429) {
+    throw new ProviderError("AeroDataBox rate limit reached; try again shortly.", "rate-limit");
+  }
+  if (res.status === 204 || res.status === 404) return [];
+  if (!res.ok) throw new ProviderError(`AeroDataBox returned HTTP ${res.status} for ${origin.icao}.`, "upstream");
+
+  const body = (await res.json()) as { departures?: AdbFlight[] | null };
+  const flights = (body.departures ?? [])
+    .map((f) => mapAdbFlight(f, origin))
+    .filter((f): f is Flight => f !== null);
+  cache.set(key, { at: now.getTime(), flights });
+  return flights;
+}
+
+export function createAeroDataBoxProvider(apiKey: string): FlightProvider {
   return {
     name: "aerodatabox",
-    maxOriginsPerSearch: maxOrigins,
-    maxRounds: 2,
     async getDepartures(origin: Airport, opts: DepartureOptions) {
-      const hit = cache.get(origin.icao);
-      if (hit && opts.now.getTime() - hit.at < TTL_MS) return hit.flights;
-
-      // Last 12 hours (the endpoint's maximum window), relative to the airport's own clock.
-      const query = new URLSearchParams({
-        offsetMinutes: "-720",
-        durationMinutes: "720",
-        direction: "Departure",
-        withLeg: "true",
-        withCancelled: "false",
-        withCodeshared: "false",
-        withCargo: "false",
-        withPrivate: "false",
-      });
-      const res = await fetch(`https://${HOST}/flights/airports/icao/${origin.icao}?${query}`, {
-        headers: { "X-RapidAPI-Key": apiKey, "X-RapidAPI-Host": HOST },
-        signal: AbortSignal.timeout(20_000),
-      });
-      if (res.status === 401 || res.status === 403) {
-        throw new ProviderError("AeroDataBox rejected the API key (check RAPIDAPI_KEY and your subscription).", "auth");
-      }
-      if (res.status === 429) {
-        throw new ProviderError("AeroDataBox rate limit reached; try again shortly.", "rate-limit");
-      }
-      if (res.status === 204 || res.status === 404) return [];
-      if (!res.ok) throw new ProviderError(`AeroDataBox returned HTTP ${res.status} for ${origin.icao}.`, "upstream");
-
-      const body = (await res.json()) as { departures?: AdbFlight[] | null };
-      const flights = (body.departures ?? [])
-        .map((f) => mapAdbFlight(f, origin))
-        .filter((f): f is Flight => f !== null);
-      cache.set(origin.icao, { at: opts.now.getTime(), flights });
-      return flights;
+      const blocks = Math.max(1, Math.ceil((opts.hours * 60) / BLOCK_MINUTES));
+      const results = await Promise.all(Array.from({ length: blocks }, (_, i) => fetchBlock(apiKey, origin, i, opts.now)));
+      // A flight on a block boundary can appear in both blocks.
+      const byId = new Map<string, Flight>();
+      for (const f of results.flat()) byId.set(f.id, f);
+      return [...byId.values()];
     },
   };
 }

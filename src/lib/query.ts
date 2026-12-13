@@ -1,5 +1,5 @@
 import { getAircraftType } from "./aircraft";
-import type { FlightSearchParams } from "./types";
+import { SEARCH_HOURS, type FlightSearchParams, type SearchHours } from "./types";
 
 export const MIN_DURATION = 30;
 export const MAX_DURATION = 840;
@@ -21,10 +21,9 @@ export function toQuery(p: FlightSearchParams): string {
   if (p.airlines.length) q.set("airlines", p.airlines.join(","));
   q.set("min", String(p.minMinutes));
   q.set("max", String(p.maxMinutes));
-  if (p.airport) {
-    q.set("airport", p.airport);
-    if (p.destination) q.set("destination", p.destination);
-  } else if (p.region) q.set("region", p.region);
+  q.set("airport", p.airport);
+  if (p.destination) q.set("destination", p.destination);
+  q.set("hours", String(p.hours));
   return q.toString();
 }
 
@@ -48,13 +47,15 @@ export function parseQuery(src: Source): { params: FlightSearchParams } | { erro
   }
 
   const airport = src.get("airport")?.trim().toUpperCase() || undefined;
-  const region = src.get("region")?.trim().toLowerCase() || undefined;
-  if (!airport && !region) return { error: "Choose a departure airport or region." };
+  if (!airport) return { error: "Choose a departure airport." };
 
-  const destination = airport ? src.get("destination")?.trim().toUpperCase() || undefined : undefined;
+  const destination = src.get("destination")?.trim().toUpperCase() || undefined;
   if (destination && destination === airport) return { error: "Departure and arrival airports must differ." };
 
-  return { params: { types, airlines, minMinutes: min, maxMinutes: max, airport, destination, region } };
+  const hours = Number(src.get("hours") ?? 12) as SearchHours;
+  if (!SEARCH_HOURS.includes(hours)) return { error: `Search window must be ${SEARCH_HOURS.join(" or ")} hours.` };
+
+  return { params: { types, airlines, minMinutes: min, maxMinutes: max, airport, destination, hours } };
 }
 
 export function formatDuration(minutes: number): string {

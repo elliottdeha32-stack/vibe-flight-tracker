@@ -53,18 +53,21 @@ export interface FlightSearchParams {
   airlines: string[];
   minMinutes: number;
   maxMinutes: number;
-  airport?: string;
-  /** Optional arrival airport ICAO; only valid together with `airport` */
+  airport: string;
+  /** Optional arrival airport ICAO */
   destination?: string;
-  region?: string;
+  /** How far back to look for departures. 24 h costs twice the API calls of 12 h. */
+  hours: SearchHours;
 }
+
+export const SEARCH_HOURS = [12, 24] as const;
+export type SearchHours = (typeof SEARCH_HOURS)[number];
 
 export interface FlightSearchResult {
   flights: Flight[];
   source: "aerodatabox" | "demo";
-  origin?: Airport;
+  origin: Airport;
   destination?: Airport;
-  region?: string;
   generatedAt: string;
   warnings: string[];
 }

@@ -55,7 +55,7 @@ describe("A320 ceo-only selection", () => {
     aircraft: { reg, model },
     airline: { name: "British Airways", icao: "BAW" },
   });
-  const ceoOnly = { types: ["A318", "A319", "A320", "A321"], airlines: [], minMinutes: 0, maxMinutes: 1440, airport: "EGLL" };
+  const ceoOnly = { types: ["A318", "A319", "A320", "A321"], airlines: [], minMinutes: 0, maxMinutes: 1440, airport: "EGLL", hours: 12 as const };
   const neoOnly = { ...ceoOnly, types: ["A19N", "A20N", "A21N"] };
   const both = { ...ceoOnly, types: [...ceoOnly.types, ...neoOnly.types] };
 

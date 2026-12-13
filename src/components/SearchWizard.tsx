@@ -3,10 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { MAX_DURATION, MIN_DURATION, toQuery } from "@/lib/query";
-import type { Airport } from "@/lib/types";
+import { SEARCH_HOURS, type Airport, type SearchHours } from "@/lib/types";
 import { AircraftPicker } from "./AircraftPicker";
 import { AirlineFilter } from "./AirlineFilter";
-import { DeparturePicker, type Departure } from "./DeparturePicker";
+import { DeparturePicker } from "./DeparturePicker";
 import { DurationSlider } from "./DurationSlider";
 import { useHydrated, useLocalStorage } from "./useLocalStorage";
 
@@ -17,7 +17,7 @@ export interface SearchSettings {
   max: number;
   airport?: Airport;
   destination?: Airport;
-  region?: string;
+  hours?: SearchHours;
 }
 
 const LAST_KEY = "sf.lastSearch";
@@ -46,34 +46,28 @@ export function SearchForm({
   const [airlines, setAirlines] = useState<string[]>(initial?.airlines ?? []);
   const [min, setMin] = useState(Math.min(initial?.min ?? 60, MAX_DURATION));
   const [max, setMax] = useState(Math.min(initial?.max ?? 240, MAX_DURATION));
-  const [departure, setDeparture] = useState<Departure>(
-    initial?.airport
-      ? { kind: "airport", airport: initial.airport }
-      : initial?.region
-        ? { kind: "region", region: initial.region }
-        : null,
-  );
-
+  const [airport, setAirport] = useState<Airport | null>(initial?.airport ?? null);
   const [arrival, setArrival] = useState<Airport | null>(initial?.destination ?? null);
-  const sameAirport = departure?.kind === "airport" && arrival?.icao === departure.airport.icao;
+  const [hours, setHours] = useState<SearchHours>(
+    initial?.hours && SEARCH_HOURS.includes(initial.hours) ? initial.hours : SEARCH_HOURS[0],
+  );
+  const sameAirport = !!airport && arrival?.icao === airport.icao;
 
-  const ready = !sameAirport && types.length > 0 && departure !== null;
+  const ready = !sameAirport && types.length > 0 && airport !== null;
 
   function search() {
-    if (!ready || !departure) return;
-    const airport = departure.kind === "airport" ? departure.airport : undefined;
-    const region = departure.kind === "region" ? departure.region : undefined;
-    const destination = airport ? (arrival ?? undefined) : undefined;
-    saveLast({ types, airlines, min, max, airport, destination, region });
+    if (!ready || !airport) return;
+    const destination = arrival ?? undefined;
+    saveLast({ types, airlines, min, max, airport, destination, hours });
     router.push(
       `/results?${toQuery({
         types,
         airlines,
         minMinutes: min,
         maxMinutes: max >= MAX_DURATION ? 24 * 60 : max,
-        airport: airport?.icao,
+        airport: airport.icao,
         destination: destination?.icao,
-        region,
+        hours,
       })}`,
     );
     onSubmitted?.();
@@ -115,7 +109,14 @@ export function SearchForm({
         <h2>
           <span className="step">4</span> Departure
         </h2>
-        <DeparturePicker value={departure} onChange={setDeparture} arrival={arrival} onArrivalChange={setArrival} />
+        <DeparturePicker
+          value={airport}
+          onChange={setAirport}
+          arrival={arrival}
+          onArrivalChange={setArrival}
+          hours={hours}
+          onHoursChange={setHours}
+        />
       </section>
 
       <div className="row center">
@@ -129,7 +130,7 @@ export function SearchForm({
             ? "Choose at least one aircraft type to search."
             : sameAirport
               ? "Departure and arrival airports must differ."
-              : "Choose a departure airport or region to search."}
+              : "Choose a departure airport to search."}
         </p>
       )}
     </div>

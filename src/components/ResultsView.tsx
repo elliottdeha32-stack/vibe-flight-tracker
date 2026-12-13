@@ -6,7 +6,6 @@ import { useEffect, useMemo, useState } from "react";
 import { mulberry32, shuffle } from "@/lib/geo";
 import { groupByRoute } from "@/lib/group";
 import { formatDuration, parseQuery } from "@/lib/query";
-import { getRegion } from "@/lib/regions";
 import type { Flight, FlightSearchResult, MetarInfo } from "@/lib/types";
 import { ExportDialog } from "./ExportDialog";
 import { RouteCard } from "./RouteCard";
@@ -92,7 +91,6 @@ export function ResultsView() {
   const { params } = parsed;
   const origin = data?.origin;
   const destination = data?.destination;
-  const regionName = params.region ? getRegion(params.region)?.name : undefined;
 
   // With more routes than fit on screen, Refresh reshuffles; otherwise it re-queries for newer flights.
   const refresh = () => {
@@ -107,10 +105,10 @@ export function ResultsView() {
           <h1 className="results-title">
             {origin
               ? `${origin.city ?? origin.name} (${origin.icao})${destination ? ` → ${destination.city ?? destination.name} (${destination.icao})` : ""}`
-              : (regionName ?? "Flights")}
+              : params.airport}
           </h1>
           <div className="muted small">
-            {params.types.join(", ")} · {formatDuration(params.minMinutes)}–{formatDuration(params.maxMinutes)}
+            {params.types.join(", ")} · {formatDuration(params.minMinutes)}–{formatDuration(params.maxMinutes)} · last {params.hours} h
             {params.airlines.length > 0 && ` · ${params.airlines.join(", ")}`}
             {data && ` · ${routes.length} route${routes.length === 1 ? "" : "s"}, ${flights.length} flight${flights.length === 1 ? "" : "s"}`}
           </div>
@@ -135,7 +133,7 @@ export function ResultsView() {
               max: params.maxMinutes,
               airport: origin,
               destination,
-              region: params.region,
+              hours: params.hours,
             }}
             submitLabel="Update results"
             onSubmitted={() => setEditing(false)}

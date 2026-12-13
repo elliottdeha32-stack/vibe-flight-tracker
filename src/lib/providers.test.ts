@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getAirport } from "./airports";
-import { mapAdbFlight, parseAdbTime, type AdbFlight } from "./providers/aerodatabox";
+import { createAeroDataBoxProvider, mapAdbFlight, parseAdbTime, type AdbFlight } from "./providers/aerodatabox";
 import { deriveCategory, toMetarInfo } from "./metar";
 
 const origin = getAirport("EGLL")!;
@@ -75,5 +75,31 @@ describe("metar categories", () => {
     expect(deriveCategory(0.5, [])).toBe("LIFR");
     expect(deriveCategory(10, [{ cover: "VV", base: 300 }])).toBe("LIFR");
     expect(deriveCategory(undefined, undefined)).toBeNull();
+  });
+});
+
+describe("AeroDataBox search window", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("fetches one 12-hour block per 12 hours searched, cached per block", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      urls.push(url);
+      return new Response(JSON.stringify({ departures: [item] }), { status: 200 });
+    });
+    const provider = createAeroDataBoxProvider("test-key");
+    const airport = getAirport("EDDF")!;
+    const now = new Date("2026-12-11T12:00:00Z");
+
+    await provider.getDepartures(airport, { types: [], now, hours: 12 });
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain("offsetMinutes=-720&durationMinutes=720");
+
+    // The last 12 hours are cached, so 24 hours only adds the older block.
+    const flights = await provider.getDepartures(airport, { types: [], now, hours: 24 });
+    expect(urls).toHaveLength(2);
+    expect(urls[1]).toContain("offsetMinutes=-1440&durationMinutes=720");
+    // The same flight in both blocks is only returned once.
+    expect(flights).toHaveLength(1);
   });
 });
