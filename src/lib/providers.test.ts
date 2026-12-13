@@ -103,3 +103,36 @@ describe("AeroDataBox search window", () => {
     expect(flights).toHaveLength(1);
   });
 });
+
+describe("AeroDataBox rate limiting", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("waits and retries when the per-second limit is hit", async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    vi.stubGlobal("fetch", async () => {
+      calls++;
+      return calls === 1
+        ? new Response("Too many requests", { status: 429 })
+        : new Response(JSON.stringify({ departures: [item] }), { status: 200 });
+    });
+    const provider = createAeroDataBoxProvider("test-key");
+    const pending = provider.getDepartures(getAirport("LFPG")!, { types: [], now: new Date("2026-12-11T12:00:00Z"), hours: 12 });
+    await vi.advanceTimersByTimeAsync(2000);
+    await expect(pending).resolves.toHaveLength(1);
+    expect(calls).toBe(2);
+  });
+
+  it("gives up with a rate-limit error after repeated 429s", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", async () => new Response("Too many requests", { status: 429 }));
+    const provider = createAeroDataBoxProvider("test-key");
+    const pending = provider.getDepartures(getAirport("LEMD")!, { types: [], now: new Date("2026-12-11T12:00:00Z"), hours: 12 });
+    const check = expect(pending).rejects.toMatchObject({ kind: "rate-limit" });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await check;
+  });
+});

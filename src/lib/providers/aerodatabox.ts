@@ -6,6 +6,11 @@ import { ProviderError, type DepartureOptions, type FlightProvider } from "./typ
 
 const HOST = "aerodatabox.p.rapidapi.com";
 const TTL_MS = 60 * 60 * 1000;
+/** The free plan allows only about one request per second; on a 429, wait and retry this many times. */
+const RATE_LIMIT_RETRIES = 2;
+const RETRY_DELAY_MS = 1200;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const SKIP_STATUS = new Set(["Canceled", "CanceledUncertain", "Diverted"]);
 
 interface AdbTime {
@@ -144,10 +149,15 @@ async function fetchBlock(apiKey: string, origin: Airport, block: number, now: D
     withCargo: "false",
     withPrivate: "false",
   });
-  const res = await fetch(`https://${HOST}/flights/airports/icao/${origin.icao}?${query}`, {
-    headers: { "X-RapidAPI-Key": apiKey, "X-RapidAPI-Host": HOST },
-    signal: AbortSignal.timeout(20_000),
-  });
+  let res: Response;
+  for (let attempt = 0; ; attempt++) {
+    res = await fetch(`https://${HOST}/flights/airports/icao/${origin.icao}?${query}`, {
+      headers: { "X-RapidAPI-Key": apiKey, "X-RapidAPI-Host": HOST },
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (res.status !== 429 || attempt >= RATE_LIMIT_RETRIES) break;
+    await sleep(RETRY_DELAY_MS * (attempt + 1));
+  }
   if (res.status === 401 || res.status === 403) {
     throw new ProviderError("AeroDataBox rejected the API key (check RAPIDAPI_KEY and your subscription).", "auth");
   }
@@ -170,10 +180,12 @@ export function createAeroDataBoxProvider(apiKey: string): FlightProvider {
     name: "aerodatabox",
     async getDepartures(origin: Airport, opts: DepartureOptions) {
       const blocks = Math.max(1, Math.ceil((opts.hours * 60) / BLOCK_MINUTES));
-      const results = await Promise.all(Array.from({ length: blocks }, (_, i) => fetchBlock(apiKey, origin, i, opts.now)));
+      // One block at a time: parallel calls trip the free plan's per-second rate limit.
       // A flight on a block boundary can appear in both blocks.
       const byId = new Map<string, Flight>();
-      for (const f of results.flat()) byId.set(f.id, f);
+      for (let i = 0; i < blocks; i++) {
+        for (const f of await fetchBlock(apiKey, origin, i, opts.now)) byId.set(f.id, f);
+      }
       return [...byId.values()];
     },
   };
