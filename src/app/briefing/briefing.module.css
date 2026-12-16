@@ -1,0 +1,245 @@
+.page {
+  --ink: #101d36;
+  --secondary: #596986;
+  --blue: #2161ed;
+  --rule: #e2e8f2;
+  color: var(--ink);
+  padding-block: clamp(24px, 4vw, 46px) 60px;
+  overflow-wrap: anywhere;
+}
+.page h1 {
+  margin: 0;
+  font-size: clamp(28px, 3.4vw, 38px);
+  letter-spacing: -0.045em;
+  line-height: 1.2;
+}
+.page p {
+  margin: 8px 0 0;
+  color: var(--secondary);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.page small {
+  color: var(--secondary);
+  font-size: 13px;
+}
+.line, .actions, .card h2, .textButton, .art, .track div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.line {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.columns, .stack {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.columns {
+  grid-template-columns: minmax(0, 1.7fr) minmax(352px, 1fr);
+  align-items: start;
+  margin-top: 26px;
+}
+.card, .alert {
+  min-width: 0;
+  background: white;
+  padding: clamp(18px, 2.4vw, 28px);
+  border: 1px solid var(--rule);
+  border-radius: 18px;
+  box-shadow: 0 3px 8px #18346705;
+}
+.card h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+.card summary { font-weight: 600; cursor: pointer; }
+.card h2 svg { color: var(--blue); }
+.welcome {
+  text-align: center;
+  background: radial-gradient(ellipse at top, #eaf3ff, transparent 70%), white;
+}
+.welcome p { max-width: 450px; margin-inline: auto; }
+.welcome h2 {
+  justify-content: center;
+  font-size: clamp(22px, 2.5vw, 26px);
+}
+.art {
+  position: relative;
+  color: var(--blue);
+  justify-content: center;
+  margin: 12px auto;
+}
+.art svg:first-child { max-width: 100%; }
+.art svg:last-child {
+  position: absolute;
+  top: 0;
+  transform: rotate(45deg);
+  background: #edf5ff;
+}
+.actions {
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: 24px auto 16px;
+}
+.alert {
+  padding-block: 16px;
+  font-size: 14px;
+  color: #943614;
+  background: #fffbf5;
+  border-color: #ffe3c3;
+}
+.alert button { margin-top: 8px; }
+.textButton {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--blue);
+  border: none;
+  padding: 4px 0;
+  gap: 6px;
+  background: transparent;
+  cursor: pointer;
+  text-decoration: none;
+}
+.textButton:disabled { opacity: 0.45; cursor: default; }
+.textButton:not(:disabled):hover { text-decoration: underline; }
+.card textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  min-height: 95px;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--rule);
+  background: #f8faff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+}
+.card textarea:focus { outline: 2px solid var(--blue); }
+.count {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--blue);
+}
+.card progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-block: 18px 10px;
+  border: none;
+  border-radius: 6px;
+  background: #edf2fb;
+  accent-color: var(--blue);
+  overflow: hidden;
+}
+.card progress::-webkit-progress-bar { background: #edf2fb; }
+.card progress::-webkit-progress-value { background: var(--blue); }
+.items { margin-bottom: 12px; }
+.items label {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  font-size: 15px;
+  gap: 12px;
+  padding-block: 15px;
+  border-bottom: 1px solid var(--rule);
+}
+.items input {
+  cursor: pointer;
+  flex: none;
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--blue);
+}
+@media (forced-colors: none) {
+  .items input {
+    appearance: none;
+    border-radius: 5px;
+    border: 1.5px solid #93a4c1;
+  }
+  .items label:hover input { border-color: var(--blue); }
+  .items input:checked {
+    background: var(--blue);
+    border-color: var(--blue);
+  }
+  .items input:checked::after {
+    content: "";
+    display: block;
+    margin: 2px auto;
+    width: 4px;
+    height: 8px;
+    border: solid white;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+}
+.items input:checked + span { color: var(--secondary); text-decoration: line-through; }
+.airports {
+  display: grid;
+  grid-template-columns: 1fr .75fr 1fr;
+  gap: 12px;
+  margin-block: 22px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--rule);
+}
+.airports > div:last-child { text-align: right; }
+.airports strong {
+  font-size: clamp(26px, 4vw, 40px);
+  letter-spacing: -0.04em;
+}
+.airports span, .airports time {
+  display: block;
+  font-size: 14px;
+  color: var(--secondary);
+  margin-top: 4px;
+}
+.airports time { color: var(--ink); font-weight: 600; }
+.track { text-align: center; }
+.track div { color: var(--blue); margin-block: 6px; justify-content: center; }
+.track div::before, .track div::after {
+  content: "";
+  flex: 1;
+  border-top: 2px dashed #b3c9f8;
+}
+.track svg { transform: rotate(45deg); }
+.route {
+  display: block;
+  color: var(--ink);
+  background: #f4f7fc;
+  padding: 14px;
+  margin-top: 14px;
+  font-size: 14px;
+  line-height: 1.65;
+  border-radius: 10px;
+  user-select: all;
+}
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px 12px;
+  margin: 18px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.numbers dt { color: var(--secondary); font-size: 13px; }
+.numbers dd { margin: 4px 0 0; font-size: 16px; font-weight: 600; }
+@media (max-width: 860px) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .stack { display: contents; }
+  .notes { order: 1; }
+  .items label { padding-block: 13px; }
+}
+@media (max-width: 500px) {
+  .columns { gap: 14px; margin-top: 20px; }
+  .actions { flex-direction: column; align-items: stretch; }
+  .art { margin-top: 0; }
+  .airports { gap: 5px; }
+  .airports time, .airports span, .track small { font-size: 12px; }
+  .numbers { grid-template-columns: 1fr 1fr; }
+  .card textarea { font-size: 16px; }
+}

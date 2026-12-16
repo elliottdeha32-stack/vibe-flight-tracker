@@ -38,7 +38,15 @@ export async function searchFlights(
 
   let departures: Flight[];
   try {
-    departures = await provider.getDepartures(origin, { types: params.types, airlines: params.airlines, now, hours: params.hours });
+    departures = await provider.getDepartures(origin, {
+      types: params.types,
+      airlines: params.airlines,
+      destination,
+      minMinutes: params.minMinutes,
+      maxMinutes: params.maxMinutes,
+      hours: params.hours,
+      now,
+    });
   } catch (err) {
     if (err instanceof ProviderError) throw err;
     throw new ProviderError(err instanceof Error ? err.message : "Flight lookup failed.", "upstream");
@@ -56,6 +64,8 @@ export async function searchFlights(
     origin,
     destination,
     generatedAt: now.toISOString(),
-    warnings: [],
+    warnings: provider.name === "demo" && params.airlines.length && !flights.length
+      ? ["Demo flights cover a limited set of airlines and aircraft. Try clearing the airline filter."]
+      : [],
   };
 }

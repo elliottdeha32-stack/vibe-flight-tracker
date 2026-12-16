@@ -1,134 +1,121 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, Globe2, PlaneLanding, PlaneTakeoff, Search, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Airport } from "@/lib/types";
+import { useLocalStorage } from "./useLocalStorage";
 
-import { SEARCH_HOURS, type SearchHours } from "@/lib/types";
+// Keep the full airport catalogue on the server.
+const hubs: Airport[] = [
+  { icao: "EGLL", iata: "LHR", city: "London", name: "London Heathrow Airport", country: "GB", type: "L", lat: 51.4707, lon: -0.4599 },
+  { icao: "KJFK", iata: "JFK", city: "New York", name: "John F. Kennedy International Airport", country: "US", type: "L", lat: 40.6394, lon: -73.7793 },
+  { icao: "KLAX", iata: "LAX", city: "Los Angeles", name: "Los Angeles International Airport", country: "US", type: "L", lat: 33.9425, lon: -118.408 },
+  { icao: "EHAM", iata: "AMS", city: "Amsterdam", name: "Amsterdam Airport Schiphol", country: "NL", type: "L", lat: 52.3086, lon: 4.7639 },
+  { icao: "OMDB", iata: "DXB", city: "Dubai", name: "Dubai International Airport", country: "AE", type: "L", lat: 25.2498, lon: 55.371 },
+  { icao: "RJTT", iata: "HND", city: "Tokyo", name: "Tokyo Haneda International Airport", country: "JP", type: "L", lat: 35.5497, lon: 139.787 },
+];
+export const DEFAULT_AIRPORT = hubs[0];
+const empty: Airport[] = [];
 
-function AirportSearch({
-  selected,
-  onSelect,
-  label,
-}: {
+export function AirportPicker({ selected, onSelect, arrival = false }: {
   selected: Airport | null;
-  onSelect: (a: Airport | null) => void;
-  label: string;
+  onSelect: (airport: Airport | null) => void;
+  arrival?: boolean;
 }) {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Airport[]>([]);
+  const id = useId();
+  const label = arrival ? "Arrival" : "Departure";
+  const Icon = arrival ? PlaneLanding : PlaneTakeoff;
+  const [recents, setRecents] = useLocalStorage("sf.airports", empty);
   const [open, setOpen] = useState(false);
-  const seq = useRef(0);
+  const [input, setInput] = useState("");
+  const [found, setFound] = useState<{ query: string; airports: Airport[]; failed?: boolean }>();
+  const [active, setActive] = useState(0);
+  const field = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const query = input.trim().toLowerCase();
+  const defaults = [...recents, ...hubs.filter((a) => !recents.some((r) => r.icao === a.icao))].slice(0, 6);
+  const airports = !query ? defaults : found?.query === query ? found.airports : [];
+  const options = arrival && !query ? [null, ...airports] : airports;
+  const index = Math.min(active, options.length - 1);
 
   useEffect(() => {
-    const q = query.trim();
-    if (q.length < 2) return;
-    const id = ++seq.current;
+    if (!open || query.length < 2) return;
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/airports?q=${encodeURIComponent(q)}`);
-        const data = (await res.json()) as { airports: Airport[] };
-        if (id === seq.current) setResults(data.airports);
+        const res = await fetch('/api/airports?q=' + encodeURIComponent(query), { signal: controller.signal });
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (!controller.signal.aborted) setFound({ query, airports: data.airports });
       } catch {
-        if (id === seq.current) setResults([]);
+        if (!controller.signal.aborted) setFound({ query, airports: [], failed: true });
       }
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [query]);
+    }, 140);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [open, query]);
 
-  const visible = query.trim().length >= 2 ? results : [];
+  useEffect(() => {
+    if (!open) return;
+    function outside(e: Event) {
+      if (!field.current?.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, [open]);
+
+  function choose(a: Airport | null) {
+    onSelect(a);
+    if (a) setRecents([a, ...recents.filter((r) => r.icao !== a.icao)].slice(0, 4));
+    setOpen(false);
+    trigger.current?.focus();
+  }
 
   return (
-        <div className="stack tight">
-          {selected && (
-            <div className="selected-airport">
-              <strong>{selected.icao}</strong>
-              {selected.iata && <span className="muted"> / {selected.iata}</span>} — {selected.name}
-              <button type="button" className="chip-x" aria-label={`Clear ${label.toLowerCase()}`} onClick={() => onSelect(null)}>
-                ✕
+    <div className={'finder-field ' + (arrival ? 'arriving' : 'departing')} ref={field}>
+      <label htmlFor={id}>{label}</label>
+      <button className="finder-input" ref={trigger} id={id} type="button" aria-expanded={open} aria-haspopup="listbox"
+        onClick={() => { setInput(""); setActive(0); setOpen(!open); }}>
+        <Icon size={21} />
+        {selected ? <><b>{selected.icao}</b><span>{selected.icao === "EGLL" ? "Heathrow" : selected.city || selected.name}</span></> : "Anywhere"}
+        <ChevronDown className="chevron" size={16} />
+      </button>
+      {open && (
+        <div className="airport-popover">
+          <div className="airport-input">
+            <Search size={18} />
+            <input autoFocus aria-label={label + ' airport'} placeholder="ICAO, IATA, city or airport" role="combobox"
+              aria-expanded aria-controls={id + "-list"} aria-autocomplete="list" autoComplete="off"
+              aria-activedescendant={index >= 0 ? id + "-" + index : undefined}
+              value={input} onChange={(e) => { setInput(e.target.value); setActive(0); }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") { setOpen(false); trigger.current?.focus(); }
+                if (e.key === "Enter" && index >= 0) { e.preventDefault(); choose(options[index]); }
+                if (["ArrowDown", "ArrowUp"].includes(e.key) && options.length) {
+                  e.preventDefault();
+                  const next = (index + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
+                  setActive(next);
+                  document.getElementById(id + "-" + next)?.scrollIntoView({ block: "nearest" });
+                }
+              }} />
+            {input && <button className="icon-btn" type="button" onClick={() => { setInput(""); setActive(0); field.current?.querySelector("input")?.focus(); }} aria-label="Clear search"><X size={16} /></button>}
+          </div>
+          {options.length === 0 && <p className="muted small" role="status">{query.length < 2 ? "Enter at least two characters" :
+            found?.query !== query ? "Searching…" : found.failed ? "Airport search unavailable. Try again." : "No airports found"}</p>}
+          <div role="listbox" aria-label={label + " airports"} id={id + "-list"}>
+            {options.map((a, i) => (
+              <button type="button" key={a?.icao ?? 'any'} role="option" aria-selected={a?.icao === selected?.icao}
+                id={id + "-" + i} tabIndex={-1} data-active={index === i} onPointerMove={() => setActive(i)} onClick={() => choose(a)}>
+                {a ? <><b>{a.icao}</b><span>{a.city || a.name} · {a.country}<small>{a.name}{a.iata && ' (' + a.iata + ')'}</small></span></> : <><Globe2 size={18} /> Anywhere</>}
+                {a?.icao === selected?.icao && <Check size={16} />}
               </button>
-            </div>
-          )}
-          <div className="autocomplete">
-            <input
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setOpen(true);
-              }}
-              onFocus={() => setOpen(true)}
-              onBlur={() => setTimeout(() => setOpen(false), 120)}
-              placeholder="Search by ICAO, IATA, city or name (e.g. EGLL, Heathrow)"
-              aria-label={label}
-              autoComplete="off"
-            />
-            {open && visible.length > 0 && (
-              <ul className="suggestions" role="listbox">
-                {visible.map((a) => (
-                  <li key={a.icao} role="option" aria-selected={false}>
-                    <button
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        onSelect(a);
-                        setQuery("");
-                        setOpen(false);
-                      }}
-                    >
-                      <strong>{a.icao}</strong>
-                      {a.iata && <span className="muted"> {a.iata}</span>} <span>{a.name}</span>
-                      <span className="muted">
-                        {" "}
-                        · {a.city ? `${a.city}, ` : ""}
-                        {a.country}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+            ))}
           </div>
         </div>
-  );
-}
-
-export function DeparturePicker({
-  value,
-  onChange,
-  arrival,
-  onArrivalChange,
-  hours,
-  onHoursChange,
-}: {
-  value: Airport | null;
-  onChange: (a: Airport | null) => void;
-  arrival: Airport | null;
-  onArrivalChange: (a: Airport | null) => void;
-  hours: SearchHours;
-  onHoursChange: (h: SearchHours) => void;
-}) {
-  return (
-    <div className="stack">
-      <AirportSearch label="Departure airport" selected={value} onSelect={onChange} />
-      <p className="muted">
-        Arrival airport <span className="optional">optional</span>: only show flights to this airport.
-      </p>
-      <AirportSearch label="Arrival airport" selected={arrival} onSelect={onArrivalChange} />
-      <p className="muted">Show flights that departed in the last:</p>
-      <div className="segmented" role="radiogroup" aria-label="Search window">
-        {SEARCH_HOURS.map((h) => (
-          <button
-            key={h}
-            type="button"
-            role="radio"
-            aria-checked={hours === h}
-            className={hours === h ? "active" : ""}
-            onClick={() => onHoursChange(h)}
-          >
-            {h} hours
-          </button>
-        ))}
-      </div>
-      {hours > 12 && <p className="muted small">Looking back 24 hours uses twice the API calls of a 12-hour search.</p>}
+      )}
     </div>
   );
 }

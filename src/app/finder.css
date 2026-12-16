@@ -1,0 +1,239 @@
+/* Explore */
+.hero {
+  position: relative;
+  isolation: isolate;
+  background: #0c427e;
+  height: clamp(324px, 25.5vw, 430px);
+  color: #fff;
+}
+.hero::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(90deg, #0c427e 10%, #0c427e70 32%, transparent 62%), url(/sky.webp) right 68% / 91% auto no-repeat;
+}
+.hero .container { padding-top: clamp(80px, 6.8vw, 132px) }
+.hero h1 { font-size: clamp(38px, 4vw, 58px); letter-spacing: -.052em; font-weight: 720; line-height: 1.1 }
+.hero p { font-size: clamp(16px, 1.25vw, 19px); letter-spacing: -.015em; margin-top: 15px; color: #f6faff }
+.home { position: relative; margin-top: -84px; padding-bottom: 60px }
+.finder {
+  position: relative; z-index: 3; background: #fff; padding: 28px 32px 30px; border-radius: 20px;
+  box-shadow: 0 8px 26px #0f315010, 0 2px 6px #14366808, 0 0 0 1px #112c510a;
+}
+.finder-fields { display: grid; grid-template-columns: minmax(0, 2.4fr) repeat(2, minmax(0, 1fr)); gap: 20px }
+.airports { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px }
+.finder-field, .lookback { display: flex; flex-direction: column; min-width: 0; gap: 9px }
+.finder-field > label, .finder-field > span, .duration-label, .lookback > span { font-size: 14px; font-weight: 640; letter-spacing: -.01em; color: #25354e }
+.finder-input {
+  width: 100%; background: #fff; border: 1px solid #d5deeb; border-radius: 11px; height: 54px;
+  display: flex; align-items: center; gap: 11px; font-size: 15px; font-weight: 500; padding: 0 15px;
+  text-align: left; box-shadow: 0 1px 2px #122c5205;
+}
+.finder-input:hover, .finder-input[aria-expanded="true"] { border-color: #83aafc; box-shadow: 0 0 0 3px #2466ee10 }
+.finder-input svg:first-child { color: #3266d3 }
+.finder-input b { font-size: 16px; font-weight: 680 }
+.finder-input span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.finder-input b + span { font-size: 14px; color: var(--muted); font-weight: 450; margin-left: -4px }
+.finder-input .chevron { margin-left: auto; color: #667995 }
+.departing .finder-input { padding-right: 22px }
+.arriving .finder-input { padding-left: 26px }
+.arriving label { padding-left: 8px }
+.swap {
+  display: grid; place-items: center; position: absolute; z-index: 1; bottom: 9px; left: 50%; transform: translateX(-50%);
+  color: var(--primary); background: white; width: 36px; height: 36px; border-radius: 50%;
+  border: 1px solid #d5deeb; box-shadow: 0 2px 5px #0d30630d;
+}
+.swap:disabled { color: #5e7594 }
+.swap:hover:not(:disabled) { background: #eaf2ff }
+.finder .error { margin-top: 10px }
+.finder-options {
+  display: grid; grid-template-columns: minmax(0,1.35fr) minmax(142px,.68fr) auto; align-items: center;
+  gap: clamp(32px, 5vw, 76px); margin-top: 25px; padding-top: 23px; border-top: 1px solid #e6ebf2;
+}
+.duration-label, .duration-scale { display: flex; justify-content: space-between; align-items: center }
+.duration-label strong { color: var(--primary); font-size: 14px; font-weight: 650 }
+.duration-scale { font-size: 12px; color: var(--muted); font-weight: 450 }
+.dual-range { cursor: pointer; height: 32px; position: relative; display: flex; align-items: center; margin: 3px 0 0 }
+.track, .track-fill { position: absolute; height: 5px; background: #e3eaf4; border-radius: 8px; width: 100% }
+.track-fill { background: var(--primary) }
+.dual-range input { appearance: none; position: absolute; pointer-events: none; margin: 0; width: 100%; background: transparent; padding: 0; height: 20px }
+.dual-range input::-webkit-slider-thumb {
+  appearance: none; width: 18px; height: 18px; border: 3px solid var(--primary);
+  background: white; border-radius: 50%; pointer-events: auto; cursor: grab; box-shadow: 0 1px 3px #0e2b6f26;
+}
+.dual-range input::-moz-range-thumb {
+  width: 12px; height: 12px; border: 3px solid var(--primary); background: white; border-radius: 50%;
+  pointer-events: auto; cursor: grab;
+}
+.segmented { display: flex; padding: 4px; background: #f1f4f9; border-radius: 10px; height: 44px }
+.segmented button { font-size: 14px; font-weight: 600; color: #566580; flex: 1; border-radius: 7px }
+.segmented button[aria-pressed=true] { color: var(--primary); background: #fff; box-shadow: 0 1px 4px #102d5621 }
+.segmented button:hover { color: var(--primary) }
+.finder-actions { display: flex; gap: 14px; justify-content: flex-end; align-items: center; padding-top: 12px }
+.finder-actions .btn { height: 52px; border-radius: 11px; padding-inline: clamp(20px, 2vw, 32px); font-size: 15px; gap: 10px }
+.finder-actions .btn.primary { min-width: 196px; font-size: 16px; box-shadow: 0 4px 10px #1651ce26 }
+.surprise svg { color: var(--primary) }
+
+/* Airport autocomplete and filters */
+.airport-popover {
+  position: absolute; top: calc(100% + 8px); left: 0; width: min(390px, 100%); background: #fff;
+  padding: 8px; border-radius: 13px; z-index: 3; border: 1px solid #e0e6f0; box-shadow: 0 10px 38px #1f3a5a26;
+}
+.arriving .airport-popover { left: auto; right: 0 }
+.airport-popover [role=listbox], .choice-list { max-height: min(340px, 42vh); overflow-y: auto; overscroll-behavior: contain }
+.airport-input { border-bottom: 1px solid #e2e8f0; display: flex; gap: 10px; color: var(--muted); align-items: center; padding-inline: 8px; margin-bottom: 6px }
+.airport-input input { flex: 1; border: none; height: 44px; outline: none; color: var(--text); font-size: 16px }
+.airport-popover p, .choice-list p { padding: 12px }
+.airport-popover [role=option], .choice-list > button {
+  display: flex; width: 100%; align-items: center; text-align: left; border-radius: 8px;
+  padding: 10px; gap: 10px; font-size: 14px; font-weight: 500;
+}
+.airport-popover [data-active=true], .choice-list > button:hover { background: #f1f6ff }
+.airport-popover [role=option] b, .choice-list b { min-width: 46px; color: var(--primary) }
+.airport-popover [role=option] small { display: block; font-size: 12px; color: var(--muted); font-weight: 450 }
+.airport-popover [role=option] svg:last-child, .choice-list svg { margin-left: auto; color: var(--primary) }
+.choice-list > button[aria-pressed=true] { background: #edf4ff; color: var(--primary) }
+.chips { display: flex; gap: 6px; flex-wrap: wrap }
+.chip { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 9px; border: 1px solid #dce5f2; font-size: 13px; font-weight: 550; overflow-wrap: anywhere }
+.chip:hover, .chip.some { border-color: #90b4ff; color: var(--primary) }
+.chip.all, .chip.preset { background: #eaf2ff; border-color: #b7d0ff; color: #154fcc }
+.choice-list .chips { margin-bottom: 12px }
+.label { color: var(--muted); font-size: 14px; letter-spacing: normal }
+.preset-save input { flex: 1 }
+.picker-actions { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 16px }
+
+/* Route suggestions */
+.featured, .recent { margin-top: 38px }
+.home h2 { font-size: 25px; font-weight: 710 }
+.featured .btn { height: 36px; width: 36px; padding: 0; border-radius: 50%; color: #344967; box-shadow: 0 1px 3px #0c2b5205 }
+.destinations { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 24px; margin-top: 18px }
+.destination {
+  display: block; background: #fff; overflow: hidden; border-radius: 16px; color: var(--text); text-decoration: none;
+  box-shadow: 0 3px 10px #162b4509, 0 0 0 1px #1438650e;
+}
+.destination:hover { box-shadow: 0 6px 25px #1236601c }
+.dest-image { position: relative; overflow: hidden; aspect-ratio: 2.32; background: #92b6d2 }
+.dest-image > div {
+  position: absolute; left: -1%; top: -18%; width: 102%; aspect-ratio: 1.5;
+  background: url(/destinations.webp) 0 0 / 300% 300%; transition: transform .45s;
+}
+.destination:hover .dest-image > div { transform: scale(1.05) }
+.dest-image > span {
+  position: absolute; top: 14px; left: 14px; display: flex; align-items: center; gap: 6px; color: white; font-weight: 550;
+  background: #081c38aa; backdrop-filter: blur(12px); padding: 5px 10px; border-radius: 20px; font-size: 12px;
+}
+.dest-route { display: grid; grid-template-columns: 1fr minmax(52px, 30%) 1fr; gap: 6px; text-align: left; padding: 17px 22px 19px; color: var(--muted); font-size: 13px }
+.dest-route > div:last-child { text-align: right }
+.dest-route span { white-space: nowrap }
+.dest-route b { color: var(--text); display: block; font-size: 21px; line-height: 1.45; letter-spacing: -.03em }
+.dest-distance { text-align: center; font-size: 12px }
+.dest-distance div { height: 30px; display: flex; align-items: center; gap: 7px; color: var(--primary) }
+.dest-distance svg { transform: rotate(45deg) }
+.dest-distance div::before, .dest-distance div::after { content: ""; flex: 1; border-top: 1px dashed #a3b6d1 }
+.recent a { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; background: white; border: 1px solid var(--border); text-decoration: none; color: var(--muted); padding: 11px 15px; font-size: 13px; border-radius: 11px; overflow-wrap: anywhere }
+.recent > div + div { margin-top: 15px }
+.recent button { color: var(--primary); font-size: 14px }
+.recent a:hover { border-color: var(--primary) }
+.recent strong { color: var(--text); font-weight: 600 }
+@media (min-width: 1071px) and (max-width: 1649px) {
+  .hero { background: linear-gradient(90deg, #08295859, transparent 62%), url(/sky.webp) left 68% / 91% auto no-repeat, #0c427e }
+  .hero::before {
+    background: linear-gradient(90deg, #08295859, transparent 62%), url(/sky.webp) right 68% / 91% auto no-repeat;
+    mask-image: linear-gradient(90deg, transparent 10%, black 31%);
+  }
+}
+@media (min-width: 1650px) {
+  .hero { background: linear-gradient(90deg, #08295859, transparent 62%), url(/sky.webp) left 66% / 83% auto no-repeat, #0c427e }
+  .hero::before { background: linear-gradient(90deg, #08295859, transparent 62%), url(/sky.webp) right 66% / 83% auto no-repeat; mask-image: linear-gradient(90deg, transparent 17%, black 31%) }
+}
+@media (min-width: 2080px) {
+  .hero { background: #0c427e }
+  .hero::before { width: 2080px; margin: auto; mask-image: linear-gradient(90deg, transparent 17%, black 31% 94%, transparent) }
+}
+@media (max-width: 1070px) {
+  .hero::before { background-size: 100% 100%, cover; background-position: center, center 64% }
+  .hero p { max-width: 370px; text-wrap: balance }
+  .finder { padding-inline: 24px }
+  .finder-fields { gap: 14px }
+  .finder-input { padding-inline: 12px; gap: 8px; font-size: 14px }
+  .finder-options { gap: 32px }
+  .destinations { gap: 16px }
+  .dest-route { padding: 14px; font-size: 12px }
+}
+@media (max-width: 950px) {
+  .hero { height: 288px }
+  .hero::before { background-size: 100% 100%, 100% auto; background-position: center, center bottom }
+  .hero .container { padding-top: 70px }
+  .hero h1 { font-size: 3.95vw }
+  .hero p { margin-top: 11px; font-size: 15px; max-width: 38vw }
+  .home { margin-top: -60px }
+  .finder { padding-block: 22px }
+  .finder-fields { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .airports { grid-column: 1 / -1 }
+  .finder-field, .lookback { gap: 6px }
+  .finder-options { grid-template-columns: 1.8fr 1fr; gap: 20px 36px; margin-top: 20px; padding-top: 18px }
+  .finder-actions { padding: 0; grid-column: 1 / -1 }
+  .finder-actions .btn { flex: 1 }
+  .dest-route { position: relative; display: flex; justify-content: space-between }
+  .dest-route b { font-size: 18px }
+  .dest-distance { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); font-size: 0 }
+  .dest-distance svg { width: 15px }
+}
+@media (max-width: 840px) {
+  .hero::before { background: linear-gradient(#0c427e 4%, transparent 38%), linear-gradient(90deg,#0c427e8f,transparent 65%), url(/sky.webp) right bottom / auto 94% no-repeat }
+  .hero .container { padding-top: 48px }
+  .hero h1 { font-size: 33px }
+  .hero p { max-width: 34vw }
+}
+@media (max-width: 730px) {
+  .hero { height: 325px }
+  .hero::before { background: linear-gradient(#0c427e 15%, transparent 44%), url(/sky.webp) right bottom / auto 86% no-repeat }
+  .hero .container { padding-top: 26px }
+  .hero h1 { font-size: 36px }
+  .hero p { margin-top: 9px; max-width: 76%; font-size: 15px }
+  .home { margin-top: -38px; padding-bottom: 36px }
+  .destinations { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .destination:nth-child(3) { display: none }
+  .finder-actions .btn.primary { min-width: 0 }
+  .featured, .recent { margin-top: 28px }
+  .home h2 { font-size: 22px }
+  .finder-actions .btn { padding-inline: 12px; gap: 7px; height: 48px }
+}
+@media (max-width: 540px) {
+  .hero { height: clamp(246px, 65vw, 305px) }
+  .hero::before { background: linear-gradient(#0c427e 26%, transparent 48%), url(/sky.webp) right bottom / auto 75% no-repeat }
+  .hero h1 { font-size: clamp(28px, 8.15vw, 35px) }
+  .hero p { font-size: 14px; max-width: 310px }
+  .finder { padding: 18px 16px; border-radius: 16px }
+  .finder-fields { gap: 14px 10px }
+  .finder-input { font-size: 13px; padding-inline: 10px; height: 48px; gap: 7px; border-radius: 9px }
+  .finder-input svg:first-child { width: 17px }
+  .finder-input .chevron { width: 13px }
+  .finder-input b { font-size: 14px }
+  .finder-input b + span { display: none }
+  .finder-field > label, .finder-field > span, .duration-label, .lookback > span, .duration-label strong { font-size: 13px }
+  .airports { gap: 10px }
+  .swap { width: 30px; height: 30px }
+  .swap svg { width: 15px }
+  .arriving .finder-input { padding-left: 18px }
+  .departing .finder-input { padding-right: 18px }
+  .airport-popover { width: 100% }
+  .finder-options { display: flex; flex-direction: column; align-items: stretch; gap: 15px; margin-top: 17px; padding-top: 16px }
+  .lookback { flex-direction: row; align-items: center; justify-content: space-between }
+  .segmented { width: 44%; height: 38px }
+  .segmented button { font-size: 13px }
+  .dual-range { margin: 0 }
+  .finder-actions { gap: 9px }
+  .finder-actions .btn, .finder-actions .btn.primary { font-size: 14px; padding: 0 7px }
+  .finder-actions svg { width: 17px }
+  .destinations { grid-template-columns: minmax(0,1fr); margin-top: 14px }
+  .dest-route { display: grid; padding: 16px 18px; font-size: 13px }
+  .dest-route b { font-size: 20px }
+  .dest-distance { position: static; transform: none; font-size: 12px }
+  .site-footer { font-size: 12px }
+}
+@media (max-width: 380px) {
+  .finder-input { font-size: 12px; gap: 5px; padding-inline: 8px }
+  .finder-input .chevron { display: none }
+  .finder-actions .btn, .finder-actions .btn.primary { font-size: 12px; gap: 5px }
+  .picker-actions .btn { padding-inline: 8px; font-size: 13px }
+  .home { margin-top: -30px }
+}

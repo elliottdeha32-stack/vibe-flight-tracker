@@ -1,0 +1,307 @@
+.results {
+  --ink: #101d36;
+  --secondary: #596a84;
+  --rule: #dce4ef;
+  --blue: #2161ed;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding-block: 34px 72px;
+  color: var(--ink);
+}
+
+.heading, .card, .empty { overflow-wrap: anywhere; }
+
+.back, .actions, .heading, .source, .toolbar, .summary, .pagination, .flightActions, .more, .weatherButton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.back {
+  justify-self: start;
+  color: var(--secondary);
+  font-size: 14px;
+  font-weight: 550;
+  text-decoration: none;
+}
+
+.back:hover { color: var(--blue); }
+
+.heading, .summary {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+.heading h1, .empty h1 {
+  font-size: clamp(26px, 3vw, 36px);
+  letter-spacing: -.045em;
+  line-height: 1.2;
+}
+
+.heading p, .empty p {
+  margin: 8px 0 0;
+  color: var(--secondary);
+  font-size: 14px;
+}
+
+.actions { flex-wrap: wrap; }
+.actions input { min-width: 0; flex: 1 1 100%; }
+
+.source {
+  font-size: 13px;
+  color: var(--secondary);
+}
+
+.source strong {
+  border-radius: 6px;
+  padding: 3px 8px;
+  background: #d9f5e9;
+  color: #0c6354;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.source .demo {
+  background: #ffedc5;
+  color: #854d0e;
+}
+
+.browser {
+  scroll-margin-top: 120px;
+  outline: none;
+  padding-top: 8px;
+}
+
+.toolbar { gap: 10px; }
+.toolbar > button { height: 44px; }
+.toolbar > [aria-pressed="true"] { color: var(--blue); border-color: var(--blue); background: #edf4ff; }
+
+.field, .order {
+  display: flex;
+  position: relative;
+  align-items: center;
+  min-width: 0;
+}
+
+.field { flex: 1; }
+
+.field svg, .order svg {
+  color: var(--secondary);
+  position: absolute;
+  left: 14px;
+  pointer-events: none;
+}
+
+.field input, .order select {
+  font: inherit;
+  font-size: 14px;
+  height: 44px;
+  width: 100%;
+  min-width: 0;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: 0 12px 0 40px;
+}
+
+.field input::placeholder { color: #677891; }
+.order select { cursor: pointer; font-weight: 550; }
+.field input:focus, .order select:focus { outline: 2px solid #aacaff; }
+
+.summary {
+  margin-top: 22px;
+  font-size: 14px;
+  color: var(--secondary);
+}
+
+.summary strong { font-size: 17px; color: var(--ink); letter-spacing: -.02em; }
+.pagination { justify-content: center; gap: 18px; font-size: 14px; }
+.empty { display: grid; justify-items: center; text-align: center; padding: 52px 0; gap: 16px; }
+.empty p { margin: 0; }
+.empty h2 { font-size: 21px; }
+
+.card {
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: white;
+  box-shadow: 0 3px 6px #19345605;
+  scroll-margin-top: 120px;
+}
+
+.card:focus { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+.ticket {
+  display: grid;
+  grid-template-columns: 30% minmax(0, 1fr);
+}
+
+.route {
+  padding: 24px;
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  border-right: 1px dashed #c9d6e8;
+}
+
+.airports {
+  display: grid;
+  grid-template-columns: 1fr minmax(72px, 1fr) 1fr;
+  align-items: start;
+  gap: 4px;
+}
+
+.airports > :last-child { text-align: right; }
+
+.airports strong {
+  display: block;
+  line-height: 1.1;
+  font-size: clamp(21px, 2vw, 26px);
+  letter-spacing: -.04em;
+}
+
+.airports span, .airline span, .time span {
+  color: var(--secondary);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.airports span { display: block; margin-top: 4px; }
+
+.path { text-align: center; }
+.path span { font-size: 12px; }
+.path div { display: flex; align-items: center; height: clamp(23px, 2.2vw, 29px); }
+.path svg { color: var(--blue); transform: rotate(45deg); margin: 0 5px; }
+.path div::before, .path div::after { content: ""; flex: 1; border-top: 1px dashed #99b4da; }
+
+.weatherButton, .more {
+  font-family: inherit;
+  background: transparent;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--secondary);
+  padding: 4px 0;
+  border: 0;
+  justify-content: center;
+}
+
+.weatherButton { justify-self: center; color: #355a90; background: #f0f5ff; padding: 6px 12px; border-radius: 7px; }
+.weatherButton:hover, .more:hover { color: var(--blue); background: #edf4ff; }
+.more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.more { width: 100%; padding: 12px; color: var(--blue); border-top: 1px solid var(--rule); }
+
+.option {
+  display: grid;
+  grid-template-columns: clamp(108px, 10vw, 144px) minmax(0, 1.35fr) minmax(102px, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  padding: 24px;
+  min-height: 100%;
+}
+
+.option:not(:only-child) { min-height: 0; }
+.option + .option { border-top: 1px solid var(--rule); }
+.airline, .time { display: grid; gap: 4px; }
+.airline strong, .time strong { display: flex; align-items: center; gap: 7px; font-size: 16px; flex-wrap: wrap; }
+.airline strong span { font-size: 11px; font-weight: 650; color: #2355a9; background: #edf4ff; border-radius: 5px; padding: 2px 6px; }
+.airline strong span:empty { display: none; }
+.airline .warning { color: #925412; font-size: 12px; }
+.time strong { font-size: 15px; }
+.time strong svg { color: var(--secondary); }
+.flightActions { flex-wrap: nowrap; }
+.flightActions > button { flex-shrink: 0; }
+
+.photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1.62;
+  border-radius: 10px;
+  overflow: hidden;
+  background: linear-gradient(155deg, #f1f7ff, #dceaff);
+  color: #6899df;
+}
+
+.photo img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.credit {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 10px 5px 4px;
+  font-size: 10px;
+  color: white;
+  background: linear-gradient(transparent, rgb(0 13 35 / 85%));
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.reports { display: grid; gap: 18px; color: var(--secondary); font-size: 12px; }
+.report { display: grid; gap: 7px; font-size: 14px; }
+.report strong { color: var(--ink); }
+.report code { background: #f2f6fc; color: #324c72; padding: 10px 12px; border-radius: 8px; font-size: 13px; }
+
+@media (max-width: 1080px) {
+  .ticket { grid-template-columns: minmax(268px, 31%) minmax(0, 1fr); }
+  .route, .option { padding-inline: 16px; }
+  .option { grid-template-columns: 95px minmax(0, 1fr) 108px auto; gap: 12px; }
+  .flightActions { display: grid; grid-template-columns: 1fr 1fr; justify-items: center; }
+  .flightActions > :last-child { grid-column: span 2; }
+}
+
+@media (max-width: 850px) {
+  .ticket { grid-template-columns: minmax(0, 1fr); }
+  .route { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 18px; border-right: 0; border-bottom: 1px dashed #c9d6e8; }
+  .airports { width: min(60%, 340px); }
+  .option { padding-block: 16px; }
+}
+
+@media (max-width: 660px) {
+  .results { padding-block: 20px 48px; gap: 14px; }
+  .heading { gap: 14px; }
+  .actions { gap: 6px; }
+  .actions > button, .toolbar > button, .pagination > button { font-size: 13px; padding-inline: 10px; }
+  .source { font-size: 12px; }
+  .toolbar { flex-wrap: wrap; gap: 8px; }
+  .field { flex: 1 0 100%; }
+  .order { flex: 1; }
+  .order select { font-size: 13px; padding-left: 32px; padding-right: 0; }
+  .order svg { left: 9px; }
+  .field input { font-size: 16px; }
+  .summary { margin-top: 16px; }
+  .pagination { gap: 12px; }
+  .option { grid-template-columns: clamp(64px, 18vw, 102px) minmax(0, 1fr) 88px; gap: 12px; }
+  .flightActions { display: flex; grid-column: 1 / -1; }
+  .flightActions > :last-child { flex: 1; }
+  .photo { aspect-ratio: 1.17; }
+  a.photo { display: block; aspect-ratio: auto; background: none; overflow: visible; }
+  .photo img { position: static; aspect-ratio: 1.17; border-radius: 9px; display: block; }
+  .credit { display: block; position: static; padding: 3px 0 0; background: none; color: var(--secondary); line-height: 1.25; text-align: center; white-space: normal; }
+  .time { text-align: right; }
+  .time strong { justify-content: end; }
+  .airline span, .time span { font-size: 12px; }
+  .airline strong { font-size: 14px; }
+  .airline strong span { display: none; }
+}
+
+@media (max-width: 490px) {
+  .route { display: grid; padding: 16px 16px 10px; gap: 6px; }
+  .airports { width: 100%; }
+  .weatherButton { min-height: 30px; }
+  .airports strong { font-size: 23px; }
+  .path div { height: 25px; }
+  .option { gap: 12px 8px; }
+}
+
+@media (max-width: 365px) {
+  .actions > button, .toolbar > button { padding-inline: 7px; }
+  .order svg, .time strong svg { display: none; }
+  .order select { padding-left: 7px; }
+  .option { padding-inline: 10px; grid-template-columns: 56px minmax(0, 1fr) 84px; }
+}

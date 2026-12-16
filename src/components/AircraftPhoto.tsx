@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useReducer } from "react";
+import { useEffect, useReducer, useState } from "react";
+import { Plane } from "lucide-react";
+import styles from "./Results.module.css";
 
 interface AirframePhoto {
   src: string;
@@ -50,38 +52,39 @@ const pickAirframe = (b: { photo: AirframePhoto | null }) => b.photo;
 const pickType = (b: { photo: TypePhoto | null }) => b.photo;
 
 export function AircraftPhoto({ reg, hex, typeCode }: { reg?: string; hex?: string; typeCode: string }) {
+  const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
+  const [failedType, setFailedType] = useState<string | null>(null);
   const airframeKey = reg ?? hex ?? "";
   const airframeUrl = airframeKey ? `/api/photo?${new URLSearchParams(reg ? { reg } : { hex: hex ?? "" })}` : null;
   const airframe = useCached(airframeCache, airframeKey, airframeUrl, pickAirframe);
 
   // Only look up a representative type photo once we know there is no airframe photo.
-  const needType = airframeKey ? airframe === null : true;
+  const needType = !airframeKey || airframe === null || airframe?.src === failedPhoto;
   const type = useCached(typeCache, typeCode, needType ? `/api/type-photo?type=${typeCode}` : null, pickType);
 
-  if (airframe) {
+  if (airframe && !needType) {
     return (
-      <a className="photo" href={airframe.link} target="_blank" rel="noopener noreferrer" title={`Photo: ${airframe.photographer} / Planespotters.net`}>
+      <a className={styles.photo} href={airframe.link} target="_blank" rel="noopener noreferrer" title={`Photo: ${airframe.photographer} / Planespotters.net`}>
         {/* eslint-disable-next-line @next/next/no-img-element -- remote thumbnails from a third-party CDN */}
-        <img src={airframe.src} alt={`Aircraft ${reg ?? ""}`} loading="lazy" />
-        <span className="photo-credit">© {airframe.photographer}</span>
+        <img src={airframe.src} onError={() => setFailedPhoto(airframe.src)} alt={`Aircraft ${reg ?? ""}`} loading="lazy" />
+        <span className={styles.credit}>© {airframe.photographer}</span>
       </a>
     );
   }
 
-  if (needType && type) {
+  if (needType && type && type.src !== failedType) {
     return (
-      <a className="photo generic" href={type.link} target="_blank" rel="noopener noreferrer" title={`${type.title} (Wikipedia)`}>
+      <a className={styles.photo} href={type.link} target="_blank" rel="noopener noreferrer" title={`${type.title} (Wikipedia)`}>
         {/* eslint-disable-next-line @next/next/no-img-element -- remote thumbnails from a third-party CDN */}
-        <img src={type.src} alt={type.title} loading="lazy" />
-        <span className="photo-credit">Reference image</span>
+        <img src={type.src} onError={() => setFailedType(type.src)} alt={type.title} loading="lazy" />
+        <span className={styles.credit}>Reference image</span>
       </a>
     );
   }
 
   return (
-    <div className="photo placeholder" aria-hidden>
-      <span>✈</span>
-      <small>{typeCode}</small>
+    <div className={styles.photo} aria-hidden>
+      <Plane size={32} strokeWidth={1.4} />
     </div>
   );
 }

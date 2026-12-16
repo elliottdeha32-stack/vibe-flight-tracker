@@ -1,5 +1,6 @@
 "use client";
 
+import { Check, X } from "lucide-react";
 import { useState } from "react";
 import { AIRCRAFT_GROUPS, AIRCRAFT_TYPES } from "@/lib/aircraft";
 import { useLocalStorage } from "./useLocalStorage";
@@ -16,6 +17,10 @@ const NO_PRESETS: Preset[] = [];
 export function AircraftPicker({ selected, onChange }: { selected: string[]; onChange: (types: string[]) => void }) {
   const [presets, setPresets] = useLocalStorage<Preset[]>(PRESETS_KEY, NO_PRESETS);
   const [name, setName] = useState("");
+  const [query, setQuery] = useState("");
+  const q = query.trim().toUpperCase();
+  const options = AIRCRAFT_TYPES.filter((a) => (a.code + " " + a.name).toUpperCase().includes(q));
+  const groups = AIRCRAFT_GROUPS.filter((g) => g.name.toUpperCase().includes(q));
   const sel = new Set(selected);
 
   const toggle = (code: string) => onChange(AIRCRAFT_TYPES.map((t) => t.code).filter((c) => (c === code ? !sel.has(c) : sel.has(c))));
@@ -43,6 +48,7 @@ export function AircraftPicker({ selected, onChange }: { selected: string[]; onC
 
   return (
     <div className="stack">
+      <input className="picker-query" type="search" value={query} aria-label="Search aircraft" placeholder="Search aircraft or ICAO type" onChange={(e) => setQuery(e.target.value)} />
       {presets.length > 0 && (
         <div className="stack tight">
           <h3 className="label">Your presets</h3>
@@ -58,7 +64,7 @@ export function AircraftPicker({ selected, onChange }: { selected: string[]; onC
                   aria-label={`Delete preset ${p.name}`}
                   onClick={() => setPresets(presets.filter((x) => x.id !== p.id))}
                 >
-                  ✕
+                  <X size={14} />
                 </button>
               </span>
             ))}
@@ -66,10 +72,11 @@ export function AircraftPicker({ selected, onChange }: { selected: string[]; onC
         </div>
       )}
 
-      <div className="stack tight">
-        <h3 className="label">Groups</h3>
+      <div className="choice-list aircraft-list">
+        {groups.length > 0 && <div className="stack tight">
+        <h3 className="label">Families</h3>
         <div className="chips">
-          {AIRCRAFT_GROUPS.map((g) => (
+          {groups.map((g) => (
             <button
               key={g.id}
               type="button"
@@ -81,24 +88,13 @@ export function AircraftPicker({ selected, onChange }: { selected: string[]; onC
             </button>
           ))}
         </div>
-      </div>
-
-      <div className="stack tight">
-        <h3 className="label">Individual types</h3>
-        <div className="chips">
-          {AIRCRAFT_TYPES.map((t) => (
-            <button
-              key={t.code}
-              type="button"
-              className={`chip ${sel.has(t.code) ? "all" : "none"}`}
-              aria-pressed={sel.has(t.code)}
-              title={t.name}
-              onClick={() => toggle(t.code)}
-            >
-              {t.code}
-            </button>
-          ))}
-        </div>
+      </div>}
+      {options.map((t) => (
+        <button key={t.code} type="button" aria-pressed={sel.has(t.code)} onClick={() => toggle(t.code)}>
+          <b>{t.code}</b>{t.name}{sel.has(t.code) && <Check size={17} />}
+        </button>
+      ))}
+      {!groups.length && !options.length && <p className="muted">No matching aircraft.</p>}
       </div>
 
       <div className="row preset-save">
@@ -106,18 +102,13 @@ export function AircraftPicker({ selected, onChange }: { selected: string[]; onC
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), savePreset())}
-          placeholder="Save this selection as a preset…"
+          placeholder="Preset name"
           aria-label="Preset name"
           maxLength={40}
         />
         <button type="button" className="btn" onClick={savePreset} disabled={!name.trim() || !selected.length}>
           Save preset
         </button>
-        {selected.length > 0 && (
-          <button type="button" className="btn ghost" onClick={() => onChange([])}>
-            Clear
-          </button>
-        )}
       </div>
     </div>
   );

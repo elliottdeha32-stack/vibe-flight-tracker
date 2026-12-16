@@ -5,6 +5,10 @@ export interface DepartureOptions {
   types: string[];
   /** ICAO airline codes to restrict to (demo provider only; real providers are filtered afterwards) */
   airlines?: string[];
+  /** Demo generation hints. Live providers still fetch all departures for the airport. */
+  destination?: Airport;
+  minMinutes?: number;
+  maxMinutes?: number;
   now: Date;
   /** How many hours back from `now` to return departures for. */
   hours: number;
