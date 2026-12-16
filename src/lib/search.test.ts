@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { AIRCRAFT_TYPES } from "./aircraft";
 import { parseQuery, toQuery } from "./query";
 import { searchFlights } from "./search";
 
@@ -84,10 +85,60 @@ describe("searchFlights (demo provider)", () => {
     for (const f of res.flights) expect(f.airline.icao).toBe("BAW");
   });
 
+  const allTypes = AIRCRAFT_TYPES.map((t) => t.code);
+  const anyFlight = { airport: "EGLL", types: allTypes, airlines: [], hours: 12 as const, minMinutes: 30, maxMinutes: 1440 };
+
+  it.each([
+    ["EGLL", "LFPG", "BAW", "A320", 60, 90],
+    ["KLAX", "KSFO", "SWA", "B738", 60, 90],
+    ["OMDB", "WSSS", "UAE", "A388", 390, 510],
+    ["KJFK", "EGLL", "VIR", "B789", 390, 450],
+    ["NZAA", "NZCH", "ANZ", "AT72", 105, 135],
+  ] as const)("generates matching services directly for %s to %s", async (airport, destination, carrier, type, minMinutes, maxMinutes) => {
+    const params = { ...anyFlight, airport, destination, airlines: [carrier], types: [type], minMinutes, maxMinutes };
+    const { flights } = await searchFlights(params, { now });
+    expect(flights.length).toBeGreaterThan(0);
+    for (const f of flights) {
+      expect(f.arr.airport.icao).toBe(destination);
+      expect(f.aircraft.typeCode).toBe(type);
+      expect(f.airline.icao).toBe(carrier);
+      expect(f.blockMinutes).toBeGreaterThanOrEqual(minMinutes);
+      expect(f.blockMinutes).toBeLessThanOrEqual(maxMinutes);
+      expect(Date.parse(f.arr.scheduledUtc) - Date.parse(f.dep.scheduledUtc)).toBe(f.blockMinutes * 60_000);
+    }
+  });
+
+  it.each([[30, 60], [90, 90], [720, 840]])("offers a range of routes within %i–%i min across the catalog", async (minMinutes, maxMinutes) => {
+    const params = { ...anyFlight, minMinutes, maxMinutes };
+    const { flights } = await searchFlights(params, { now });
+    expect(new Set(flights.map((f) => f.arr.airport.icao)).size).toBeGreaterThanOrEqual(10);
+    expect(flights.every((f) => f.blockMinutes >= minMinutes && f.blockMinutes <= maxMinutes)).toBe(true);
+    const reordered = await searchFlights({ ...params, types: [...allTypes].reverse() }, { now });
+    expect(reordered.flights).toEqual(flights);
+  });
+
+  it("respects aircraft range, duration and fleet exclusions even with a specific destination", async () => {
+    const params = { ...anyFlight, destination: "KJFK" };
+    expect((await searchFlights({ ...params, types: ["AT72"] }, { now })).flights).toEqual([]);
+    expect((await searchFlights({ ...params, maxMinutes: 90 }, { now })).flights).toEqual([]);
+    const unsupported = await searchFlights({ ...params, types: ["B789"], airlines: ["SWA"] }, { now });
+    expect(unsupported.flights).toEqual([]);
+    expect(unsupported.warnings.join(" ")).toContain("airline");
+  });
+
   it("rejects unknown airports", async () => {
     await expect(searchFlights({ types: ["A320"], airlines: [], minMinutes: 0, maxMinutes: 600, airport: "ZZZZ", hours: 12 })).rejects.toThrow();
     await expect(
       searchFlights({ types: ["A320"], airlines: [], minMinutes: 0, maxMinutes: 600, airport: "EGLL", destination: "ZZZZ", hours: 12 }),
     ).rejects.toThrow();
+  });
+});
+
+describe("all aircraft shortcut", () => {
+  it("expands the whole catalog and preserves a compact result link", () => {
+    const result = parseQuery(new URLSearchParams("types=all&airport=EGLL"));
+    if ("error" in result) throw new Error(result.error);
+    expect(result.params.types).toEqual(AIRCRAFT_TYPES.map((a) => a.code));
+    expect(new URLSearchParams(toQuery(result.params)).get("types")).toBe("all");
   });
 });

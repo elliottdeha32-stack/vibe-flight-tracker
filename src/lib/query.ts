@@ -1,6 +1,7 @@
-import { getAircraftType } from "./aircraft";
+import { AIRCRAFT_TYPES, getAircraftType } from "./aircraft";
 import { SEARCH_HOURS, type FlightSearchParams, type SearchHours } from "./types";
 
+export const ALL_TYPES = AIRCRAFT_TYPES.map((t) => t.code);
 export const MIN_DURATION = 30;
 export const MAX_DURATION = 840;
 
@@ -17,7 +18,7 @@ export function parseAirlineCodes(input: string): string[] {
 
 export function toQuery(p: FlightSearchParams): string {
   const q = new URLSearchParams();
-  q.set("types", p.types.join(","));
+  q.set("types", ALL_TYPES.every((code) => p.types.includes(code)) ? "all" : p.types.join(","));
   if (p.airlines.length) q.set("airlines", p.airlines.join(","));
   q.set("min", String(p.minMinutes));
   q.set("max", String(p.maxMinutes));
@@ -28,7 +29,8 @@ export function toQuery(p: FlightSearchParams): string {
 }
 
 export function parseQuery(src: Source): { params: FlightSearchParams } | { error: string } {
-  const types = (src.get("types") ?? "")
+  const rawTypes = src.get("types") ?? "";
+  const types = rawTypes.toLowerCase() === "all" ? [...ALL_TYPES] : rawTypes
     .split(",")
     .map((t) => t.trim().toUpperCase())
     .filter(Boolean);

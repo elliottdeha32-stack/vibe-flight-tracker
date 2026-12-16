@@ -1,107 +1,220 @@
 "use client";
 
+import { Check, Copy, ExternalLink, Plane, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
+import { AIRCRAFT_TYPES, getAircraftType } from "@/lib/aircraft";
 import { formatUtcDate, formatUtcTime } from "@/lib/format";
 import { formatDuration } from "@/lib/query";
-import { getAircraftType } from "@/lib/aircraft";
-import { DEFAULT_LEAD_MINUTES, buildSimbriefExport, type DateMode } from "@/lib/simbrief";
+import {
+  DEFAULT_LEAD_MINUTES,
+  buildSimbriefExport,
+  dispatchDetails,
+  dispatchErrors,
+  parseDepartureUtc,
+  resolveDeparture,
+  type DateMode,
+  type DispatchDetails,
+} from "@/lib/simbrief";
 import type { Flight } from "@/lib/types";
 import { Modal } from "./Modal";
-import { SimbriefLinkForm } from "./SimbriefLinkForm";
-import { useSimbrief } from "./SimbriefProvider";
-import { useLocalStorage } from "./useLocalStorage";
+import styles from "./ExportDialog.module.css";
 
-export function ExportDialog({ flight, onClose }: { flight: Flight; onClose: () => void }) {
-  const { simbriefId } = useSimbrief();
-  const [, setStoredId] = useLocalStorage<string | null>("sf.simbrief.id", null);
-  const [dateMode, setDateMode] = useState<DateMode>("soon");
-  const [opened, setOpened] = useState(false);
-  const [chosenType, setChosenType] = useState(flight.typeCandidates?.[0] ?? flight.aircraft.typeCode);
-  // Ticks so "now + 45 min" stays correct if the dialog is left open before clicking.
-  const [now, setNow] = useState(() => new Date());
+const schedules = [
+  ["soon", `In ${DEFAULT_LEAD_MINUTES} min`],
+  ["original", "Original"],
+  ["custom", "Custom"],
+] as const;
+
+const fields = [
+  ["airline", "Airline"],
+  ["fltnum", "Flight no."],
+  ["callsign", "Callsign"],
+  ["reg", "Registration"],
+] as const;
+
+function timestamp(date: Date | null) {
+  if (!date) return "—";
+  const iso = date.toISOString();
+  return `${formatUtcDate(iso)} · ${formatUtcTime(iso)}`;
+}
+
+function DispatchActions({ url }: { url?: string }) {
+  const [feedback, setFeedback] = useState<"copied" | "manual" | null>(null);
 
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 15_000);
-    return () => clearInterval(t);
-  }, []);
+    if (feedback !== "copied") return;
+    const timer = setTimeout(() => setFeedback(null), 3000);
+    return () => clearTimeout(timer);
+  }, [feedback]);
 
-  if (!simbriefId) {
-    return (
-      <Modal title="Link SimBrief to export" onClose={onClose}>
-        <SimbriefLinkForm current={null} onSave={setStoredId} onSkip={onClose} skipLabel="Cancel" />
-      </Modal>
-    );
+  async function copy() {
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setFeedback("copied");
+    } catch {
+      setFeedback("manual");
+    }
   }
 
-  const exported = buildSimbriefExport(flight, { dateMode, now, typeCode: chosenType });
-  const depIso = exported.departureUtc.toISOString();
-  const { dep, arr } = flight;
+  return (
+    <div>
+      <div className={styles.actions}>
+        <button type="button" className="btn" onClick={copy} disabled={!url} aria-live="polite">
+          {feedback === "copied" ? <><Check size={16} /> Copied</> : <><Copy size={16} /> Copy link</>}
+        </button>
+        {url ? (
+          <a className="btn primary" href={url} target="_blank" rel="noopener noreferrer">
+            Open in SimBrief <ExternalLink size={16} />
+          </a>
+        ) : (
+          <button type="button" className="btn primary" disabled>Open in SimBrief <ExternalLink size={16} /></button>
+        )}
+      </div>
+      {feedback === "manual" && (
+        <label className={styles.manual}>
+          Select and copy the dispatch link
+          <input value={url} readOnly onFocus={(event) => event.target.select()} />
+        </label>
+      )}
+    </div>
+  );
+}
+
+export function ExportDialog({ flight, onClose, direct = false }: { flight: Flight; onClose: () => void; direct?: boolean }) {
+  const [now, setNow] = useState(() => new Date());
+  const [mode, setMode] = useState<DateMode | "custom">("soon");
+  const [custom, setCustom] = useState(() => {
+    const iso = resolveDeparture(flight.dep.scheduledUtc, "soon", now).toISOString();
+    return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
+  });
+  const [typeCode, setTypeCode] = useState(flight.typeCandidates?.length ? "" : flight.aircraft.typeCode);
+  const [edits, setEdits] = useState<Partial<DispatchDetails>>({});
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const details = dispatchDetails(flight, edits);
+  const errors = dispatchErrors(details);
+  const departure = mode === "custom"
+    ? parseDepartureUtc(custom.date, custom.time)
+    : resolveDeparture(flight.dep.scheduledUtc, mode, now);
+  const arrival = departure && new Date(departure.getTime() + flight.blockMinutes * 60_000);
+  const validType = /^[A-Z0-9]{2,4}$/.test(typeCode);
+  const url = validType && departure && !Object.keys(errors).length
+    ? buildSimbriefExport(flight, { departureUtc: departure, typeCode, edits }).url
+    : undefined;
 
   return (
-    <Modal title="Export to SimBrief" onClose={onClose}>
-      <div className="stack">
-        <div className="summary">
-          <div>
-            <strong>
-              {flight.airline.name} {flight.number}
-            </strong>
+    <Modal title={direct ? "Plan in SimBrief" : "Export to SimBrief"} onClose={onClose}>
+      <div className={styles.content}>
+        <div className={styles.preview}>
+          <div className={styles.route}>
+            <div role="group" aria-label="Departure">
+              <strong>{flight.dep.airport.icao}</strong>
+              <span>{timestamp(departure)}</span>
+            </div>
+            <div className={styles.track}>
+              <div><Plane size={18} aria-hidden="true" /></div>
+              <span>{direct ? flight.distanceNm + " nm" : (flight.blockEstimated ? "Est. " : "") + formatDuration(flight.blockMinutes)}</span>
+            </div>
+            <div role="group" aria-label="Arrival">
+              <strong>{flight.arr.airport.icao}</strong>
+              <span>{direct ? "Arrival" : timestamp(arrival)}</span>
+            </div>
           </div>
-          <div>
-            {dep.airport.icao} → {arr.airport.icao} · {chosenType}
-            {flight.aircraft.reg ? ` · ${flight.aircraft.reg}` : ""}
-          </div>
-          <div className="muted">
-            Departs {formatUtcDate(depIso)} {formatUtcTime(depIso)}
-            {flight.blockEstimated ? "" : ` · scheduled ${formatDuration(flight.blockMinutes)}`}
-          </div>
+          {direct ? <div className={styles.caption}>SimBrief will calculate your route and flight time.</div> : <div className={styles.caption}>
+            {details.airline === (flight.airline.icao || flight.airline.iata) ? flight.airline.name : details.airline}
+            {details.fltnum && ` ${details.fltnum}`}
+            {typeCode && (details.airline || details.fltnum) && " · "}
+            {getAircraftType(typeCode)?.name ?? typeCode}
+          </div>}
         </div>
 
-        {flight.typeCandidates && (
-          <fieldset className="stack tight">
-            <legend className="label">Aircraft variant</legend>
-            <p className="notice">We couldn&apos;t verify which variant this airframe is. Choose the one you want to plan with.</p>
-            {flight.typeCandidates.map((code) => (
-              <label key={code} className="radio">
-                <input type="radio" name="typeCode" checked={chosenType === code} onChange={() => setChosenType(code)} />
-                <span>
-                  {code} <span className="muted">({getAircraftType(code)?.name ?? code})</span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
+        {direct && (
+          <label>
+            Aircraft ICAO type
+            <input list="dispatch-types" required maxLength={4} value={typeCode} placeholder="e.g. A320, B738 or C172"
+              onChange={(e) => setTypeCode(e.target.value.toUpperCase())} aria-invalid={!!typeCode && !validType} />
+            <datalist id="dispatch-types">
+              {AIRCRAFT_TYPES.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}
+            </datalist>
+            {!!typeCode && !validType && <span className={styles.error}>Enter 2–4 letters or digits.</span>}
+          </label>
         )}
 
-        <fieldset className="stack tight">
-          <legend className="label">Departure time sent to SimBrief</legend>
-          <label className="radio">
-            <input type="radio" name="dateMode" checked={dateMode === "soon"} onChange={() => setDateMode("soon")} />
-            <span>
-              In {DEFAULT_LEAD_MINUTES} minutes <span className="muted">(time to start your sim and preflight)</span>
-            </span>
+        {!!flight.typeCandidates?.length && (
+          <label>
+            Aircraft variant
+            <select value={typeCode} required onChange={(e) => setTypeCode(e.target.value)}>
+              <option value="" disabled>Variant unverified · Choose a type</option>
+              {flight.typeCandidates.map((code) => (
+                <option key={code} value={code}>{code} · {getAircraftType(code)?.name ?? code}</option>
+              ))}
+            </select>
           </label>
-          <label className="radio">
-            <input type="radio" name="dateMode" checked={dateMode === "original"} onChange={() => setDateMode("original")} />
-            <span>
-              Original schedule, {formatUtcDate(flight.dep.scheduledUtc)} {formatUtcTime(flight.dep.scheduledUtc)}{" "}
-              <span className="muted">(SimBrief may not accept past dates)</span>
-            </span>
-          </label>
+        )}
+
+        <fieldset>
+          <legend>Departure time (UTC)</legend>
+          <div className={styles.switch}>
+            {schedules.filter(([value]) => !direct || value !== "original").map(([value, name]) => (
+              <label key={value}>
+                <input type="radio" name="dateMode" checked={mode === value} onChange={() => setMode(value)} />
+                {name}
+              </label>
+            ))}
+          </div>
+          {mode === "custom" && (
+            <div className={styles.custom}>
+              <label>
+                Date (UTC)
+                <input type="date" min="2000-01-01" max="2099-12-31" required value={custom.date}
+                  onChange={(e) => setCustom({ ...custom, date: e.target.value })} />
+              </label>
+              <label>
+                Time (UTC)
+                <input type="time" required value={custom.time}
+                  onChange={(e) => setCustom({ ...custom, time: e.target.value })} />
+              </label>
+            </div>
+          )}
+          {!departure && <p className={styles.error} role="alert">Enter a valid UTC time and a date from 2000 to 2099.</p>}
+          {departure && departure < now && (
+            <p className={styles.warning}>This departure is in the past. SimBrief may require a later time.</p>
+          )}
         </fieldset>
 
-        <p className="muted small">
-          This opens SimBrief&apos;s dispatch page in a new tab, using whichever SimBrief account you&apos;re logged into there. Linked account:{" "}
-          <strong>{simbriefId}</strong>. Route, weights and fuel are chosen in SimBrief as usual.
-        </p>
-
-        <div className="row end">
-          <button className="btn ghost" onClick={onClose}>
-            Close
-          </button>
-          <a className="btn primary" href={exported.url} target="_blank" rel="noopener noreferrer" onClick={() => setOpened(true)}>
-            Open in SimBrief ↗
-          </a>
+        <div>
+          <div className={styles.detailHead}>
+            <strong>Flight details</strong>
+            <button type="button" onClick={() => setEdits({})} disabled={!Object.keys(edits).length}>
+              <RotateCcw size={13} /> Reset
+            </button>
+          </div>
+          <div className={styles.fields}>
+            {fields.map(([name, label]) => (
+              <label key={name}>
+                {label}
+                <input
+                  autoComplete="off"
+                  inputMode={name === "fltnum" ? "numeric" : "text"}
+                  spellCheck={false}
+                  value={details[name]}
+                  placeholder="Optional"
+                  aria-invalid={!!errors[name]}
+                  onChange={(e) => setEdits({ ...edits, [name]: e.target.value.toUpperCase() })}
+                />
+                {errors[name] && <span className={styles.error}>{errors[name]}</span>}
+              </label>
+            ))}
+          </div>
         </div>
-        {opened && <p className="notice">Opened SimBrief in a new tab. If nothing happened, allow pop-ups for this site.</p>}
+
+        <p className="muted small">SimBrief opens in a new tab using the account signed in there. Review your route, weights and fuel before generating the plan.</p>
+        <DispatchActions key={url} url={url} />
       </div>
     </Modal>
   );

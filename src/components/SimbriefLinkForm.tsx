@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isPlausibleSimbriefId } from "@/lib/simbrief";
 
 export function SimbriefLinkForm({
@@ -21,28 +21,41 @@ export function SimbriefLinkForm({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const validation = useRef<AbortController | null>(null);
+  useEffect(() => () => validation.current?.abort(), []);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const id = value.trim();
     setError(null);
-    setNotice(null);
+    if (notice) {
+      onSave(id);
+      return;
+    }
     if (!isPlausibleSimbriefId(id)) {
       setError("Enter your SimBrief Pilot ID (numbers) or your SimBrief alias.");
       return;
     }
+    const controller = new AbortController();
+    validation.current = controller;
     setBusy(true);
     try {
-      const res = await fetch(`/api/simbrief/validate?id=${encodeURIComponent(id)}`);
+      const res = await fetch("/api/simbrief/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+        signal: controller.signal,
+      });
       const data = (await res.json()) as { valid: boolean | null; reason?: string };
+      if (controller.signal.aborted) return;
       if (data.valid === false) {
         setError(data.reason ?? "SimBrief doesn't know that ID or alias.");
         return;
       }
-      if (data.valid === null) setNotice("Couldn't reach SimBrief to verify this ID, so it was saved without checking.");
-      onSave(id);
+      if (data.valid !== true) setNotice("Couldn’t reach SimBrief to verify this ID. Save anyway?");
+      else onSave(id);
     } catch {
-      setNotice("Couldn't verify the ID right now, so it was saved without checking.");
-      onSave(id);
+      if (!controller.signal.aborted) setNotice("Couldn’t verify this ID right now. Save anyway?");
     } finally {
       setBusy(false);
     }
@@ -51,17 +64,18 @@ export function SimbriefLinkForm({
   return (
     <form onSubmit={submit} className="stack">
       <p className="muted">
-        Link your SimBrief account so flights can be sent straight to SimBrief. Your Pilot ID or alias is found on{" "}
+        Import your latest flight plan on the Briefing page. Find your Pilot ID or alias in{" "}
         <a href="https://dispatch.simbrief.com/home" target="_blank" rel="noopener noreferrer">
           SimBrief
         </a>{" "}
-        under Account Settings. It is stored only in this browser.
+        Account Settings. We store it in this browser. Dispatch uses the account you’re signed into on SimBrief.
       </p>
       <label className="field">
         <span>SimBrief Pilot ID or alias</span>
         <input
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => { setValue(e.target.value); setNotice(null); setError(null); }}
+          disabled={busy}
           placeholder="e.g. 123456 or MyAlias"
           autoComplete="off"
           autoFocus
@@ -81,7 +95,7 @@ export function SimbriefLinkForm({
           </button>
         )}
         <button type="submit" className="btn primary" disabled={busy || !value.trim()}>
-          {busy ? "Checking…" : current ? "Update" : "Link account"}
+          {busy ? "Checking…" : notice ? "Save anyway" : current ? "Update" : "Link account"}
         </button>
       </div>
     </form>

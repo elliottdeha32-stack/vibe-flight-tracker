@@ -1,97 +1,122 @@
 "use client";
 
 import { useState } from "react";
-import { formatAgo, formatLocalTime, formatUtcDate, formatUtcTime } from "@/lib/format";
+import { ArrowUpRight, ChevronDown, Clock3, CloudSun, Plane } from "lucide-react";
+import { formatLocalTime, formatUtcDate, formatUtcTime } from "@/lib/format";
 import type { RouteGroup } from "@/lib/group";
 import { formatDuration } from "@/lib/query";
+import { cityLabel } from "@/lib/routeBrowser";
 import type { Flight, MetarInfo } from "@/lib/types";
 import { AircraftPhoto } from "./AircraftPhoto";
-import { WxDot } from "./WxDot";
+import { LogFlight, SaveFlight } from "./FlightLibrary";
+import { Modal } from "./Modal";
+import { WeatherReport, WxDot } from "./WxDot";
+import styles from "./Results.module.css";
 
-const INITIAL_OPTIONS = 3;
+interface FlightActions {
+  demo: boolean;
+  onExport: (flight: Flight) => void;
+}
 
-function OptionRow({ flight, onExport }: { flight: Flight; onExport: () => void }) {
-  const { dep, aircraft, airline } = flight;
+function FlightRow({ flight, demo, onExport }: FlightActions & { flight: Flight }) {
+  const { dep, aircraft, airline, typeCandidates } = flight;
   const localDep = formatLocalTime(dep.scheduledLocal);
   const gate = [dep.terminal && `T${dep.terminal}`, dep.gate && `Gate ${dep.gate}`].filter(Boolean).join(" · ");
 
   return (
-    <div className="option">
-      <AircraftPhoto reg={aircraft.reg} hex={aircraft.modeS} typeCode={aircraft.typeCode} />
-      <div className="option-body">
-        <div className="flight-top">
-          <strong>{airline.name}</strong>
-          <span className="muted">{flight.number}</span>
-          {airline.icao && <span className="tag">{airline.icao}</span>}
-        </div>
-        <div className="reg">
-          {aircraft.reg ?? <span className="muted">Registration unknown</span>}
-          <span className="muted"> · {flight.typeCandidates ? flight.typeCandidates.join(" / ") : aircraft.typeCode}</span>
-          {flight.typeCandidates && <span className="tag warn" title="The exact variant of this airframe couldn't be verified">variant unverified</span>}
-        </div>
-        <div className="meta">
-          <span>
-            {formatUtcDate(dep.scheduledUtc)} {formatUtcTime(dep.scheduledUtc)}
-            {localDep ? ` (${localDep} local)` : ""}
-          </span>
-          <span>
-            {formatDuration(flight.blockMinutes)}
-            {flight.blockEstimated ? " (est.)" : ""}
-          </span>
-          {gate && <span>{gate}</span>}
-          <span className="muted">{formatAgo(dep.scheduledUtc)}</span>
-        </div>
+    <div className={styles.option}>
+      <AircraftPhoto reg={demo ? undefined : aircraft.reg} hex={demo ? undefined : aircraft.modeS} typeCode={aircraft.typeCode} />
+      <div className={styles.airline}>
+        <strong>{flight.number} <span>{airline.icao}</span></strong>
+        <span>{airline.name}</span>
+        <span title={typeCandidates ? "Exact variant unverified" : aircraft.model}>
+          {typeCandidates?.join(" / ") ?? aircraft.typeCode} · {aircraft.reg || "No registration"}
+        </span>
+        {typeCandidates && <span className={styles.warning}>Variant unverified</span>}
       </div>
-      <button className="btn primary" onClick={onExport}>
-        Export to SimBrief
-      </button>
+      <div className={styles.time}>
+        <strong><Clock3 size={15} />{formatDuration(flight.blockMinutes)}</strong>
+        {flight.blockEstimated && <span>Estimated</span>}
+        <span>{formatUtcDate(dep.scheduledUtc)} {formatUtcTime(dep.scheduledUtc)}</span>
+        {localDep && <span>{localDep} local</span>}
+        {gate && <span>{gate}</span>}
+      </div>
+      <div className={styles.flightActions}>
+        <SaveFlight flight={flight} demo={demo} />
+        <LogFlight flight={flight} demo={demo} iconOnly />
+        <button className="btn primary" onClick={() => onExport(flight)} aria-label={`Export ${flight.number} to SimBrief`}>
+          SimBrief <ArrowUpRight size={16} />
+        </button>
+      </div>
     </div>
   );
 }
 
-export function RouteCard({
-  group,
-  metars,
-  onExport,
-}: {
+export function RouteCard({ group, metars, onExport, demo, direct }: FlightActions & {
   group: RouteGroup;
-  metars: Record<string, MetarInfo>;
-  onExport: (flight: Flight) => void;
+  direct: boolean;
+  metars: Record<string, MetarInfo> | null;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [weather, setWeather] = useState(false);
   const { dep, arr, options } = group;
-  const shown = expanded ? options : options.slice(0, INITIAL_OPTIONS);
-  const hidden = options.length - shown.length;
+  const initialCount = direct ? 3 : 1;
+  const shown = expanded ? options : options.slice(0, initialCount);
+  const remaining = options.length - initialCount;
 
   return (
-    <article className="route-card">
-      <header className="route-head">
-        <div className="route">
-          <span className="airport-code">
-            <WxDot category={metars[dep.icao]?.category} icao={dep.icao} /> {dep.icao}
-          </span>
-          <span className="arrow" aria-hidden>
-            →
-          </span>
-          <span className="airport-code">
-            <WxDot category={metars[arr.icao]?.category} icao={arr.icao} /> {arr.icao}
-          </span>
+    <article
+      id={`route-${group.id}`}
+      tabIndex={-1}
+      aria-label={`${dep.icao} to ${arr.icao}`}
+      className={styles.card}
+    >
+      <div className={styles.ticket}>
+        <div className={styles.route}>
+          <div className={styles.airports}>
+            <div title={dep.name}>
+              <strong>{dep.icao}</strong>
+              <span>{cityLabel(dep)}</span>
+            </div>
+            <div className={styles.path}>
+              <div><Plane size={18} fill="currentColor" strokeWidth={1.2} /></div>
+              <span>{group.distanceNm.toLocaleString("en-US")} nm</span>
+            </div>
+            <div title={arr.name}>
+              <strong>{arr.icao}</strong>
+              <span>{cityLabel(arr)}</span>
+            </div>
+          </div>
+          <button
+            className={styles.weatherButton}
+            aria-haspopup="dialog"
+            aria-label={`METAR weather for ${dep.icao} and ${arr.icao}`}
+            onClick={() => setWeather(true)}
+          >
+            <CloudSun size={15} /> METAR
+            <WxDot icao={dep.icao} category={metars?.[dep.icao]?.category} />
+            <WxDot icao={arr.icao} category={metars?.[arr.icao]?.category} />
+          </button>
+          {weather && (
+            <Modal title="Airport weather" onClose={() => setWeather(false)}>
+              <div className={styles.reports}>
+                <WeatherReport airport={dep} metars={metars} />
+                <WeatherReport airport={arr} metars={metars} />
+                <span>METAR reports from Aviation Weather Center · Times in UTC</span>
+              </div>
+            </Modal>
+          )}
         </div>
-        <div className="muted small">
-          {dep.city ?? dep.name} → {arr.city ?? arr.name} · {group.distanceNm} nm
-          {options.length > 1 && ` · ${options.length} flights to choose from`}
+        <div>
+          {shown.map((f) => <FlightRow key={f.id} flight={f} onExport={onExport} demo={demo} />)}
+          {remaining > 0 && (
+            <button className={styles.more} onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+              {expanded ? "Show fewer" : `Show ${remaining} more ${remaining === 1 ? "departure" : "departures"}`}
+              <ChevronDown size={16} />
+            </button>
+          )}
         </div>
-      </header>
-      <div className="options">
-        {shown.map((f) => (
-          <OptionRow key={f.id} flight={f} onExport={() => onExport(f)} />
-        ))}
       </div>
-      {(hidden > 0 || expanded) && options.length > INITIAL_OPTIONS && (
-        <button className="btn ghost small more" onClick={() => setExpanded((e) => !e)}>
-          {expanded ? "Show fewer" : `Show ${hidden} more`}
-        </button>
-      )}
     </article>
   );
 }

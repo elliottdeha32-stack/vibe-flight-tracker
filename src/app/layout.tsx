@@ -1,23 +1,27 @@
+import { ArrowUpRight } from "lucide-react";
 import type { Metadata } from "next";
-import { Geist } from "next/font/google";
+import "@fontsource-variable/inter";
 import { SimbriefProvider } from "@/components/SimbriefProvider";
 import { SiteHeader } from "@/components/SiteHeader";
 import "./globals.css";
-
-const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+import "./finder.css";
 
 export const metadata: Metadata = {
-  title: "Simple Flights",
-  description: "Find real-world flights by aircraft, duration and departure airport, then send them to SimBrief.",
+  title: "Simple Flights · Flight finder for SimBrief",
+  description: "Explore routes by aircraft, airline and flight time. Send flights to SimBrief, review your briefing and log your simulator flights.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={geist.variable}>
+    <html lang="en">
       <body>
         <SimbriefProvider>
           <SiteHeader />
           <main>{children}</main>
+          <footer className="container site-footer">
+            <span>Simple Flights · For flight simulation only</span>
+            <a href="https://dispatch.simbrief.com/" target="_blank" rel="noopener noreferrer">SimBrief Dispatch <ArrowUpRight size={14} /></a>
+          </footer>
         </SimbriefProvider>
       </body>
     </html>

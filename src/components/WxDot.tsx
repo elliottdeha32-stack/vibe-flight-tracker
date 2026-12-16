@@ -1,36 +1,47 @@
-import type { FlightCategory } from "@/lib/types";
+import { formatUtcDate, formatUtcTime } from "@/lib/format";
+import type { Airport, FlightCategory, MetarInfo } from "@/lib/types";
 import { categoryColor } from "@/lib/weather";
+import styles from "./Results.module.css";
 
-export function WxDot({ category, icao }: { category: FlightCategory | null | undefined; icao?: string }) {
-  const label = category ?? "No METAR";
+const descriptions: Record<FlightCategory, string> = {
+  VFR: "Visual flight rules",
+  MVFR: "Marginal visual flight rules",
+  IFR: "Instrument flight rules",
+  LIFR: "Low instrument flight rules",
+};
+
+export function WxDot({ category, icao }: { category?: FlightCategory | null; icao?: string }) {
+  const title = [icao, category ?? "No METAR category"].filter(Boolean).join(" · ");
   return (
     <span
-      className="wx-dot"
+      className={styles.dot}
       style={{ background: categoryColor(category) }}
-      title={`${icao ? `${icao}: ` : ""}${label}`}
       role="img"
-      aria-label={`${icao ? `${icao} ` : ""}${label}`}
+      aria-label={title}
+      title={title}
     />
   );
 }
 
-export function WxLegend() {
-  const items: [FlightCategory, string][] = [
-    ["VFR", "VFR"],
-    ["MVFR", "MVFR"],
-    ["IFR", "IFR"],
-    ["LIFR", "LIFR"],
-  ];
+export function WeatherReport({ airport, metars }: { airport: Airport; metars: Record<string, MetarInfo> | null }) {
+  const report = metars?.[airport.icao];
+  const observed = report?.observedAt;
   return (
-    <div className="wx-legend" aria-label="METAR flight category legend">
-      {items.map(([cat, label]) => (
-        <span key={cat}>
-          <WxDot category={cat} /> {label}
-        </span>
-      ))}
-      <span>
-        <WxDot category={null} /> No data
-      </span>
+    <div className={styles.report}>
+      <strong>{airport.icao} · {airport.name}</strong>
+      {!metars ? <span>Checking weather…</span> : (
+        <>
+          {report?.category && (
+            <span>
+              <WxDot category={report.category} /> {report.category} · {descriptions[report.category]}
+            </span>
+          )}
+          {observed && Number.isFinite(Date.parse(observed)) && (
+            <span>Observed {formatUtcDate(observed)} {formatUtcTime(observed)}</span>
+          )}
+          {report?.raw ? <code>{report.raw}</code> : <span>METAR unavailable</span>}
+        </>
+      )}
     </div>
   );
 }
