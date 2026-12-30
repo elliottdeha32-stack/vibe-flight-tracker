@@ -69,7 +69,7 @@ function ShareSearch() {
 
 function RouteBrowser({ data }: { data: FlightSearchResult }) {
   const [filter, setFilter] = useState("");
-  const [order, setOrder] = useState<RouteOrder>("newest");
+  const [order, setOrder] = useState<RouteOrder>("mostFlights");
   const [seed, setSeed] = useState(0);
   const [page, setPage] = useState(0);
   const [showMap, setShowMap] = useState(false);
@@ -199,7 +199,9 @@ function SearchResults({ query }: { query: string }) {
   useEffect(() => {
     if ("error" in parsed) return;
     const controller = new AbortController();
-    fetch(`/api/flights?${query}`, { signal: controller.signal })
+    const requestQuery = new URLSearchParams(query);
+    requestQuery.set("limit", "all");
+    fetch(`/api/flights?${requestQuery}`, { signal: controller.signal })
       .then(async (res) => {
         const body = await res.json();
         if (!res.ok) throw new Error(body.error ?? "Flight search failed.");

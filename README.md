@@ -28,7 +28,7 @@ Use Node 24 for development. The app runs in demo mode with no credentials. Sear
 | **Demo** | no key | Generated departures with simulated flight numbers, schedules and registrations. Results are labeled as demo data. Weather, photos and SimBrief require internet access. |
 
 - The free RapidAPI plan allows roughly 400 API units a month (one airport lookup costs a couple), so searches are cached. Watch your usage on RapidAPI.
-- Flights older than 5 years are never shown (`MAX_AGE_DAYS` in `src/lib/search.ts`).
+- Routes are ranked by their matching departures in the selected 12- or 24-hour window. The busiest routes appear first by default.
 - Duration is the scheduled block time (arrival − departure); if the arrival time is missing it is estimated from distance and marked "est.".
 - The AeroDataBox endpoint returns at most 12 hours per call, so a 12 h search is one API call and a 24 h search is two (the last 12 h, then the 12 h before). Each 12-hour block is cached per airport for 60 minutes, so a 24 h search right after a 12 h one at the same airport only costs one extra call.
 - Aircraft models from AeroDataBox are mapped to ICAO/SimBrief type codes in `src/lib/aircraft.ts`; flights with unrecognised models are skipped.

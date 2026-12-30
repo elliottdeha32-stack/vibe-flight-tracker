@@ -1,8 +1,9 @@
 import { mulberry32, shuffle } from "./geo";
-import { groupByRoute } from "./group";
+import { groupByRoute, type RouteGroup } from "./group";
 import type { Airport, Flight } from "./types";
 
 export const ROUTE_ORDER = {
+  mostFlights: "Most flights",
   newest: "Latest departures",
   shortest: "Shortest duration",
   longest: "Longest duration",
@@ -33,11 +34,17 @@ function matches(flight: Flight, query: string) {
   return fields.some((field) => field && normalize(field).includes(query));
 }
 
+function newestFirst(a: RouteGroup, b: RouteGroup) {
+  return Date.parse(b.options[0].dep.scheduledUtc) - Date.parse(a.options[0].dep.scheduledUtc);
+}
+
 // Order both the routes and their individual departures so the best match is always visible.
 export function browseRoutes(flights: Flight[], filter: string, order: RouteOrder, seed: number) {
   const query = normalize(filter);
   const routes = groupByRoute(query ? flights.filter((flight) => matches(flight, query)) : flights);
   switch (order) {
+    case "mostFlights":
+      return routes.sort((a, b) => b.options.length - a.options.length || newestFirst(a, b) || a.id.localeCompare(b.id));
     case "shuffle":
       return shuffle(routes, mulberry32(seed));
     case "nearest":
@@ -52,6 +59,6 @@ export function browseRoutes(flights: Flight[], filter: string, order: RouteOrde
       return routes.sort((a, b) => byDuration(a.options[0], b.options[0]));
     }
     case "newest":
-      return routes.sort((a, b) => Date.parse(b.options[0].dep.scheduledUtc) - Date.parse(a.options[0].dep.scheduledUtc));
+      return routes.sort(newestFirst);
   }
 }
