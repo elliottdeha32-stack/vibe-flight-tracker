@@ -7,7 +7,8 @@ export async function GET(request: Request) {
   const parsed = parseQuery(sp);
   if ("error" in parsed) return Response.json({ error: parsed.error }, { status: 400 });
 
-  const limit = Number(sp.get("limit")) || undefined;
+  const rawLimit = sp.get("limit");
+  const limit = rawLimit === "all" ? rawLimit : Number(rawLimit) || undefined;
   try {
     return Response.json(await searchFlights(parsed.params, { limit }));
   } catch (err) {

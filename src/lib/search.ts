@@ -3,8 +3,7 @@ import { getProvider } from "./providers";
 import { ProviderError } from "./providers/types";
 import type { Flight, FlightSearchParams, FlightSearchResult } from "./types";
 
-/** Flight data older than this is never shown. */
-export const MAX_AGE_DAYS = 5 * 365;
+const HOUR_MS = 60 * 60 * 1000;
 const DEFAULT_LIMIT = 80;
 const MAX_LIMIT = 200;
 
@@ -19,16 +18,15 @@ export function matchesCriteria(f: Flight, p: FlightSearchParams, now: Date): bo
     (!p.destination || f.arr.airport.icao.toUpperCase() === p.destination) &&
     f.blockMinutes >= p.minMinutes &&
     f.blockMinutes <= p.maxMinutes &&
-    age <= MAX_AGE_DAYS * 86400000
+    age >= 0 && age <= p.hours * HOUR_MS
   );
 }
 
 export async function searchFlights(
   params: FlightSearchParams,
-  opts: { limit?: number; now?: Date } = {},
+  opts: { limit?: number | "all"; now?: Date } = {},
 ): Promise<FlightSearchResult> {
   const now = opts.now ?? new Date();
-  const limit = Math.min(opts.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
   const provider = getProvider();
 
   const origin = getAirport(params.airport);
@@ -53,10 +51,10 @@ export async function searchFlights(
   }
 
   // Newest first.
-  const flights = departures
+  const matches = departures
     .filter((f) => matchesCriteria(f, params, now))
-    .sort((a, b) => Date.parse(b.dep.scheduledUtc) - Date.parse(a.dep.scheduledUtc))
-    .slice(0, limit);
+    .sort((a, b) => Date.parse(b.dep.scheduledUtc) - Date.parse(a.dep.scheduledUtc));
+  const flights = opts.limit === "all" ? matches : matches.slice(0, Math.min(opts.limit ?? DEFAULT_LIMIT, MAX_LIMIT));
 
   return {
     flights,

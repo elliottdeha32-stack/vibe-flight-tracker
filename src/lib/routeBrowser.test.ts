@@ -40,6 +40,16 @@ describe("browseRoutes", () => {
     expect(flights.map((f) => f.id)).toEqual(["11", "12", "13"]);
   });
 
+  it("ranks routes by matching departure count and breaks ties by latest departure", () => {
+    const swiss = { ...flights[2], airline: { name: "Swiss", icao: "SWR" } };
+    const sample = [flights[0], swiss, departure("14", "LFPG", 90), departure("15", "EHAM", 80)];
+
+    const routes = browseRoutes(sample, "", "mostFlights", 0);
+    expect(routes.map(({ arr }) => arr.icao)).toEqual(["LSZH", "EHAM", "LFPG"]);
+    expect(routes[0].options).toEqual([swiss, flights[0]]);
+    expect(browseRoutes(sample, "BAW", "mostFlights", 0).map(({ arr }) => arr.icao)).toEqual(["EHAM", "LFPG", "LSZH"]);
+  });
+
   it("shuffles repeatably across pages and keeps every departure", () => {
     const shuffled = browseRoutes(flights, "", "shuffle", 21);
     expect(shuffled).toEqual(browseRoutes(flights, "", "shuffle", 21));

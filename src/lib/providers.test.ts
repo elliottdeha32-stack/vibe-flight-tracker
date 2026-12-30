@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { GET as getFlights } from "@/app/api/flights/route";
 import { getAirport } from "./airports";
 import { createAeroDataBoxProvider, mapAdbFlight, parseAdbTime, type AdbFlight } from "./providers/aerodatabox";
 import { deriveCategory, toMetarInfo } from "./metar";
+import { browseRoutes } from "./routeBrowser";
+import type { FlightSearchResult } from "./types";
 
 const origin = getAirport("EGLL")!;
 
@@ -101,6 +104,50 @@ describe("AeroDataBox search window", () => {
     expect(urls[1]).toContain("offsetMinutes=-1440&durationMinutes=720");
     // The same flight in both blocks is only returned once.
     expect(flights).toHaveLength(1);
+  });
+});
+
+describe("flight search for route browsing", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("counts every matching departure in each window before ranking routes", async () => {
+    vi.stubEnv("RAPIDAPI_KEY", "test-key");
+    vi.stubEnv("FLIGHT_PROVIDER", "aerodatabox");
+    vi.setSystemTime(new Date("2026-12-11T12:00:00Z"));
+
+    const madrid = Array.from({ length: 201 }, (_, index) => ({ ...item, number: `BA ${index + 1000}` }));
+    const parisFlight: AdbFlight = {
+      ...item,
+      departure: { scheduledTime: { utc: "2026-12-10 20:00Z" } },
+      arrival: { airport: { icao: "LFPG" }, scheduledTime: { utc: "2026-12-10 21:30Z" } },
+    };
+    const paris = Array.from({ length: 202 }, (_, index) => ({ ...parisFlight, number: `BA ${index + 2000}` }));
+    const future = { ...item, departure: { scheduledTime: { utc: "2026-12-11 13:00Z" } } };
+    const outside = { ...parisFlight, departure: { scheduledTime: { utc: "2026-12-10 11:59Z" } } };
+    const otherAirline = { ...parisFlight, number: "AF 100", airline: { icao: "AFR" } };
+    vi.stubGlobal("fetch", async (url: string) => Response.json({
+      departures: new URL(url).searchParams.get("offsetMinutes") === "-720"
+        ? [...madrid, future]
+        : [...paris, outside, otherAirline, madrid[0]],
+    }));
+
+    const search = "http://localhost/api/flights?airport=EGLL&types=A320&airlines=BAW";
+    for (const [hours, expected] of [
+      [12, [["LEMD", 201]]],
+      [24, [["LFPG", 202], ["LEMD", 201]]],
+    ] as const) {
+      const response = await getFlights(new Request(`${search}&hours=${hours}&limit=all`));
+      expect(response.status).toBe(200);
+      const data: FlightSearchResult = await response.json();
+      const routes = browseRoutes(data.flights, "", "mostFlights", 0);
+      expect(routes.map(({ arr, options }) => [arr.icao, options.length])).toEqual(expected);
+    }
+    const limited = await getFlights(new Request(`${search}&hours=24&limit=2`));
+    expect((await limited.json()).flights).toHaveLength(2);
   });
 });
 

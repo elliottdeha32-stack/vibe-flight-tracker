@@ -83,6 +83,7 @@ export function RouteCard({ group, metars, onExport, demo, direct }: FlightActio
             <div className={styles.path}>
               <div><Plane size={18} fill="currentColor" strokeWidth={1.2} /></div>
               <span>{group.distanceNm.toLocaleString("en-US")} nm</span>
+              <span>{options.length.toLocaleString("en-US")} {options.length === 1 ? "flight" : "flights"}</span>
             </div>
             <div title={arr.name}>
               <strong>{arr.icao}</strong>
