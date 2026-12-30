@@ -33,15 +33,15 @@ export const AIRCRAFT_TYPES: AircraftType[] = [
   T("A333", "Airbus A330-300", [/^A330(300|3\d\d)/], [600, 5500]),
   T("A35K", "Airbus A350-1000", [/^A3501\d{3}/], [800, 7500]),
   T("A359", "Airbus A350-900", [/^A350(900|9\d\d)?$/], [800, 7500]),
-  // Boeing 737
+  // 737-8 and 737-9 are MAX models. Two-character Boeing customer codes (e.g. 737-8AS) are NG.
   T("B3XM", "Boeing 737 MAX 10", [/^737(MAX10|10)(?!\d)/], [200, 3200]),
-  T("B39M", "Boeing 737 MAX 9", [/^(737MAX9|7379$|7379(?!\d{2}))/], [200, 3200]),
-  T("B38M", "Boeing 737 MAX 8", [/^(737MAX8|7378$|7378(?!\d{2})|7378200)/], [200, 3200]),
-  T("B37M", "Boeing 737 MAX 7", [/^(737MAX7|7377$)/], [200, 3200]),
-  T("B739", "Boeing 737-900", [/^737900/], [200, 2800]),
-  T("B738", "Boeing 737-800", [/^737(800|BBJ2)/], [200, 2800]),
-  T("B737", "Boeing 737-700", [/^737700/], [200, 2800]),
-  T("B736", "Boeing 737-600", [/^737600/], [200, 2400]),
+  T("B39M", "Boeing 737 MAX 9", [/^737MAX9(?!\d)/, /^7379(?:00)?MAX(?:9(?!\d)|$)/, /^7379$/], [200, 3200]),
+  T("B38M", "Boeing 737 MAX 8", [/^737MAX8(?:200)?(?!\d)/, /^7378(?:00|200)?MAX(?:8(?:200)?(?!\d)|$)/, /^7378(?:200(?!\d)|$)/], [200, 3200]),
+  T("B37M", "Boeing 737 MAX 7", [/^737MAX7(?!\d)/, /^7377(?:00)?MAX(?:7(?!\d)|$)/, /^7377$/], [200, 3200]),
+  T("B739", "Boeing 737-900", [/^737900/, /^7379(?:\d[A-Z]|[A-Z][A-Z0-9])(?:ER)?$/], [200, 2800]),
+  T("B738", "Boeing 737-800", [/^737(?:800|BBJ2)/, /^7378(?:\d[A-Z]|[A-Z][A-Z0-9])(?:WL|BCF|BDSF|SF|F)?$/], [200, 2800]),
+  T("B737", "Boeing 737-700", [/^737700/, /^7377(?:\d[A-Z]|[A-Z][A-Z0-9])(?:WL)?$/], [200, 2800]),
+  T("B736", "Boeing 737-600", [/^737600/, /^7376(?:\d[A-Z]|[A-Z][A-Z0-9])$/], [200, 2400]),
   // Boeing others
   T("B752", "Boeing 757-200", [/^757200/], [300, 3800]),
   T("B753", "Boeing 757-300", [/^757300/], [300, 3500]),
@@ -79,6 +79,9 @@ export interface AircraftGroup {
   codes: string[];
 }
 
+const B737_NG = ["B736", "B737", "B738", "B739"];
+const B737_MAX = ["B37M", "B38M", "B39M", "B3XM"];
+
 export const AIRCRAFT_GROUPS: AircraftGroup[] = [
   { id: "a320", name: "Airbus A320 family", codes: ["A318", "A319", "A320", "A321", "A19N", "A20N", "A21N"] },
   { id: "a320ceo", name: "A320 family (ceo)", codes: ["A318", "A319", "A320", "A321"] },
@@ -86,8 +89,8 @@ export const AIRCRAFT_GROUPS: AircraftGroup[] = [
   { id: "a220", name: "Airbus A220", codes: ["BCS1", "BCS3"] },
   { id: "a330", name: "Airbus A330", codes: ["A332", "A333", "A338", "A339"] },
   { id: "a350", name: "Airbus A350", codes: ["A359", "A35K"] },
-  { id: "b737ng", name: "Boeing 737 NG", codes: ["B736", "B737", "B738", "B739"] },
-  { id: "b737max", name: "Boeing 737 MAX", codes: ["B37M", "B38M", "B39M", "B3XM"] },
+  { id: "b737ng", name: "Boeing 737 NG", codes: B737_NG },
+  { id: "b737max", name: "Boeing 737 MAX", codes: B737_MAX },
   { id: "b757", name: "Boeing 757", codes: ["B752", "B753"] },
   { id: "b767", name: "Boeing 767", codes: ["B762", "B763", "B764"] },
   { id: "b777", name: "Boeing 777", codes: ["B772", "B77L", "B773", "B77W"] },
@@ -108,6 +111,7 @@ export function normalizeModel(model: string): string {
   return model
     .toUpperCase()
     .replace(/\b(AIRBUS|BOEING|EMBRAER|BOMBARDIER|CANADAIR|DE HAVILLAND CANADA|DE HAVILLAND|DEHAVILLAND)\b/g, " ")
+    .replace(/\(\s*(NG|MAX(?:[\s-]*(?:7|8|9|10)(?:[\s-]*200)?)?)\s*\)/g, " $1 ")
     .replace(/\(.*?\)/g, " ")
     .replace(/[^A-Z0-9]/g, "");
 }
@@ -116,7 +120,7 @@ export function normalizeModel(model: string): string {
 export function matchAircraftType(model: string | undefined): AircraftType | undefined {
   if (!model) return undefined;
   const n = normalizeModel(model);
-  return AIRCRAFT_TYPES.find((t) => t.patterns.some((p) => p.test(n)));
+  return byCode.get(n) ?? AIRCRAFT_TYPES.find((t) => t.patterns.some((p) => p.test(n)));
 }
 
 /** Wikipedia article used for a representative photo when an airframe has none (see /api/type-photo). */
@@ -143,13 +147,18 @@ export function getWikiPage(code: string): string | undefined {
 }
 
 /**
- * Feeds often give only a generic model ("Airbus A320", "A320 (sharklets)", "A321", "777-300") that fits both the
- * ceo and neo (or -300 and -300ER) variant. For those we can't trust the feed and need an airframe lookup.
+ * A plain model can hide the variant when the feed abbreviates or mislabels it.
+ * Use an airframe lookup to resolve labels like "A320", "737-800" and "777-300".
  */
 const AMBIGUOUS_MODELS: { re: RegExp; codes: string[] }[] = [
   { re: /^A319$/, codes: ["A319", "A19N"] },
   { re: /^A320$/, codes: ["A320", "A20N"] },
   { re: /^A321$/, codes: ["A321", "A21N"] },
+  { re: /^737(?:NG|NEXTGENERATION)$/, codes: B737_NG },
+  { re: /^737MAX$/, codes: B737_MAX },
+  { re: /^737700$/, codes: ["B737", "B37M"] },
+  { re: /^737800$/, codes: ["B738", "B38M"] },
+  { re: /^737900$/, codes: ["B739", "B39M"] },
   { re: /^777200$/, codes: ["B772", "B77L"] },
   { re: /^777300$/, codes: ["B773", "B77W"] },
 ];
@@ -162,6 +171,11 @@ export function candidateCodes(model: string | undefined): string[] {
   if (ambiguous) return ambiguous.codes;
   const t = matchAircraftType(model);
   return t ? [t.code] : [];
+}
+
+export function conflicting737Generations(a: string, b: string): boolean {
+  return (B737_NG.includes(a) && B737_MAX.includes(b)) ||
+    (B737_MAX.includes(a) && B737_NG.includes(b));
 }
 
 /** Types that are variants of one another (ceo/neo, NG/MAX, ...); used to sanity-check airframe lookups against the feed. */

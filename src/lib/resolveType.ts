@@ -1,4 +1,4 @@
-import { candidateCodes, sameFamily } from "./aircraft";
+import { candidateCodes, conflicting737Generations, sameFamily } from "./aircraft";
 import { lookupAirframeType } from "./airframes";
 
 export interface ResolvedType {
@@ -9,7 +9,8 @@ export interface ResolvedType {
 
 /**
  * Decides which catalog type a flight really is. The feed's model text is often generic (a neo can be reported as
- * plain "Airbus A320"), so the airframe lookup, by registration or Mode-S hex, takes precedence when it knows the aircraft.
+ * plain "Airbus A320"), so the airframe lookup, by registration or Mode-S hex, normally takes precedence.
+ * An NG/MAX conflict stays unverified because either source could be wrong.
  * Returns null when the type is unknown or the feed and airframe disagree about the aircraft family.
  */
 export function resolveType(model: string | undefined, reg?: string, hex?: string): ResolvedType | null {
@@ -17,6 +18,9 @@ export function resolveType(model: string | undefined, reg?: string, hex?: strin
   const fromAirframe = lookupAirframeType(reg, hex);
 
   if (fromAirframe) {
+    if (fromFeed.length && fromFeed.every((code) => conflicting737Generations(fromAirframe, code))) {
+      return { typeCode: fromAirframe, candidates: [fromAirframe, ...fromFeed] };
+    }
     if (!fromFeed.length || fromFeed.includes(fromAirframe) || sameFamily(fromAirframe, fromFeed[0])) {
       return { typeCode: fromAirframe };
     }

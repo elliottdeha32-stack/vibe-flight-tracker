@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ArrowUpRight, ChevronDown, Clock3, CloudSun, Plane } from "lucide-react";
+import { getAircraftType } from "@/lib/aircraft";
 import { formatLocalTime, formatUtcDate, formatUtcTime } from "@/lib/format";
 import type { RouteGroup } from "@/lib/group";
 import { formatDuration } from "@/lib/query";
@@ -20,16 +21,17 @@ interface FlightActions {
 
 function FlightRow({ flight, demo, onExport }: FlightActions & { flight: Flight }) {
   const { dep, aircraft, airline, typeCandidates } = flight;
+  const type = typeCandidates ? undefined : getAircraftType(aircraft.typeCode);
   const localDep = formatLocalTime(dep.scheduledLocal);
   const gate = [dep.terminal && `T${dep.terminal}`, dep.gate && `Gate ${dep.gate}`].filter(Boolean).join(" · ");
 
   return (
     <div className={styles.option}>
-      <AircraftPhoto reg={demo ? undefined : aircraft.reg} hex={demo ? undefined : aircraft.modeS} typeCode={aircraft.typeCode} />
+      <AircraftPhoto reg={demo ? undefined : aircraft.reg} hex={demo ? undefined : aircraft.modeS} typeCode={type?.code} />
       <div className={styles.airline}>
         <strong>{flight.number} <span>{airline.icao}</span></strong>
         <span>{airline.name}</span>
-        <span title={typeCandidates ? "Exact variant unverified" : aircraft.model}>
+        <span title={typeCandidates ? "Exact variant unverified" : type?.name ?? aircraft.model}>
           {typeCandidates?.join(" / ") ?? aircraft.typeCode} · {aircraft.reg || "No registration"}
         </span>
         {typeCandidates && <span className={styles.warning}>Variant unverified</span>}
