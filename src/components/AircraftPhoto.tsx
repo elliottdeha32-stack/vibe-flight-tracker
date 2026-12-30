@@ -51,7 +51,7 @@ function useCached<T>(cache: Map<string, T | null>, key: string, url: string | n
 const pickAirframe = (b: { photo: AirframePhoto | null }) => b.photo;
 const pickType = (b: { photo: TypePhoto | null }) => b.photo;
 
-export function AircraftPhoto({ reg, hex, typeCode }: { reg?: string; hex?: string; typeCode: string }) {
+export function AircraftPhoto({ reg, hex, typeCode = "" }: { reg?: string; hex?: string; typeCode?: string }) {
   const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
   const [failedType, setFailedType] = useState<string | null>(null);
   const airframeKey = reg ?? hex ?? "";
@@ -60,7 +60,7 @@ export function AircraftPhoto({ reg, hex, typeCode }: { reg?: string; hex?: stri
 
   // Only look up a representative type photo once we know there is no airframe photo.
   const needType = !airframeKey || airframe === null || airframe?.src === failedPhoto;
-  const type = useCached(typeCache, typeCode, needType ? `/api/type-photo?type=${typeCode}` : null, pickType);
+  const type = useCached(typeCache, typeCode, needType && typeCode ? `/api/type-photo?type=${typeCode}` : null, pickType);
 
   if (airframe && !needType) {
     return (
