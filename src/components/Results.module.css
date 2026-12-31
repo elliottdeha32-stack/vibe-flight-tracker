@@ -48,6 +48,8 @@
 
 .actions { flex-wrap: wrap; }
 .actions input { min-width: 0; flex: 1 1 100%; }
+.surpriseControls { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; color: var(--secondary); font-size: 14px; }
+.surpriseControls strong { color: var(--ink); }
 
 .source {
   font-size: 13px;

@@ -78,7 +78,7 @@
   padding: 8px; border-radius: 13px; z-index: 3; border: 1px solid #e0e6f0; box-shadow: 0 10px 38px #1f3a5a26;
 }
 .arriving .airport-popover { left: auto; right: 0 }
-.airport-popover [role=listbox], .choice-list { max-height: min(340px, 42vh); overflow-y: auto; overscroll-behavior: contain }
+.airport-popover [role=listbox], .choice-list, .aircraft-list { max-height: min(340px, 42vh); overflow-y: auto; overscroll-behavior: contain }
 .airport-input { border-bottom: 1px solid #e2e8f0; display: flex; gap: 10px; color: var(--muted); align-items: center; padding-inline: 8px; margin-bottom: 6px }
 .airport-input input { flex: 1; border: none; height: 44px; outline: none; color: var(--text); font-size: 16px }
 .airport-popover p, .choice-list p { padding: 12px }
@@ -93,9 +93,20 @@
 .choice-list > button[aria-pressed=true] { background: #edf4ff; color: var(--primary) }
 .chips { display: flex; gap: 6px; flex-wrap: wrap }
 .chip { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 9px; border: 1px solid #dce5f2; font-size: 13px; font-weight: 550; overflow-wrap: anywhere }
-.chip:hover, .chip.some { border-color: #90b4ff; color: var(--primary) }
-.chip.all, .chip.preset { background: #eaf2ff; border-color: #b7d0ff; color: #154fcc }
-.choice-list .chips { margin-bottom: 12px }
+.chip:hover { border-color: #90b4ff; color: var(--primary) }
+.chip.preset { background: #eaf2ff; border-color: #b7d0ff; color: #154fcc }
+.aircraft-list { display: grid; gap: 6px; padding: 3px }
+.aircraft-family { border: 1px solid var(--border); border-radius: 9px }
+.aircraft-family > button, .aircraft-variants label { display: flex; align-items: center; gap: 9px; width: 100%; padding: 10px 12px; text-align: left; font-size: 14px }
+.aircraft-family > button { font-weight: 600; border-radius: 8px }
+.aircraft-family > button:hover, .aircraft-family > button[aria-expanded=true] { background: #f1f6ff }
+.aircraft-family > button span, .aircraft-variants b { margin-left: auto; color: var(--primary); font-size: 12px; flex-shrink: 0 }
+.aircraft-family > button[aria-expanded=true] svg { transform: rotate(180deg) }
+.aircraft-variants { padding: 3px 6px 5px }
+.aircraft-variants label { cursor: pointer; border-radius: 7px }
+.aircraft-variants label:hover { background: #f1f6ff }
+.aircraft-variants input { accent-color: var(--primary); flex: none }
+.aircraft-select-all { color: var(--primary); font-size: 13px; font-weight: 600; padding: 9px 12px }
 .label { color: var(--muted); font-size: 14px; letter-spacing: normal }
 .preset-save input { flex: 1 }
 .picker-actions { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 16px }
@@ -121,8 +132,10 @@
   background: #081c38aa; backdrop-filter: blur(12px); padding: 5px 10px; border-radius: 20px; font-size: 12px;
 }
 .dest-route { display: grid; grid-template-columns: 1fr minmax(52px, 30%) 1fr; gap: 6px; text-align: left; padding: 17px 22px 19px; color: var(--muted); font-size: 13px }
+.dest-weather { display: flex; align-items: center; gap: 7px; margin: 0 14px 14px; padding: 7px 9px; border-radius: 7px; background: #edf4ff; color: #263f67; font-size: 12px; font-weight: 550 }
+.dest-weather svg { flex: none; color: var(--primary) }
 .dest-route > div:last-child { text-align: right }
-.dest-route span { white-space: nowrap }
+.dest-route span { display: block; overflow-wrap: anywhere }
 .dest-route b { color: var(--text); display: block; font-size: 21px; line-height: 1.45; letter-spacing: -.03em }
 .dest-distance { text-align: center; font-size: 12px }
 .dest-distance div { height: 30px; display: flex; align-items: center; gap: 7px; color: var(--primary) }

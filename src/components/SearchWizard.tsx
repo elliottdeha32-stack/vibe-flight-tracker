@@ -1,16 +1,14 @@
 "use client";
 
-import { ArrowLeftRight, Building2, ChevronDown, Dices, Plane, Search, Send } from "lucide-react";
+import { ArrowLeftRight, Building2, ChevronDown, Dices, Plane, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ALL_TYPES, MAX_DURATION, MIN_DURATION, toQuery } from "@/lib/query";
-import { SEARCH_HOURS, type Airport, type Flight, type SearchHours } from "@/lib/types";
+import { ALL_TYPES, MAX_DURATION, sliderDurationRange, toQuery } from "@/lib/query";
+import { SEARCH_HOURS, type Airport, type SearchHours } from "@/lib/types";
 import { AIRCRAFT_GROUPS, getAircraftType } from "@/lib/aircraft";
 import { AircraftPicker } from "./AircraftPicker";
 import { AirlineFilter } from "./AirlineFilter";
 import { AirportPicker, DEFAULT_AIRPORT } from "./DeparturePicker";
-import { distanceNm } from "@/lib/geo";
-import { ExportDialog } from "./ExportDialog";
 import { DurationSlider } from "./DurationSlider";
 import { Modal } from "./Modal";
 import { useHydrated, useLocalStorage } from "./useLocalStorage";
@@ -43,29 +41,28 @@ export function searchLink(s: SearchSettings) {
   });
 }
 
-export function SearchWizard({ surprise }: { surprise: string[] }) {
+export function SearchWizard() {
   const hydrated = useHydrated();
   const [last] = useLocalStorage<SearchSettings | null>(LAST_KEY, null);
-  return <SearchForm key={hydrated ? "client" : "server"} initial={hydrated ? last : null} surprise={surprise} />;
+  return <SearchForm key={hydrated ? "client" : "server"} initial={hydrated ? last : null} allowSurprise />;
 }
 
 export function useRecentSearches() {
   return useLocalStorage("sf.searches", EMPTY);
 }
 
-export function SearchForm({ initial, submitLabel = "Search flights", onSubmitted, surprise }: {
+export function SearchForm({ initial, submitLabel = "Search flights", onSubmitted, allowSurprise = false }: {
   initial: SearchSettings | null;
   submitLabel?: string;
   onSubmitted?: () => void;
-  surprise?: string[];
+  allowSurprise?: boolean;
 }) {
   const router = useRouter();
   const [, saveLast] = useLocalStorage<SearchSettings | null>(LAST_KEY, null);
   const [history, setHistory] = useRecentSearches();
   const [types, setTypes] = useState(initial?.types.length === ALL_TYPES.length ? [] : initial?.types ?? []);
   const [airlines, setAirlines] = useState<string[]>(initial?.airlines ?? []);
-  const [min, setMin] = useState(Math.max(MIN_DURATION, Math.min(initial?.min ?? 60, MAX_DURATION - 15)));
-  const [max, setMax] = useState(Math.max(min + 15, Math.min(initial?.max ?? 240, MAX_DURATION)));
+  const [[min, max], setDuration] = useState(() => sliderDurationRange(initial?.min ?? 60, initial?.max ?? 240));
   const [airport, setAirport] = useState<Airport>(initial?.airport ?? DEFAULT_AIRPORT);
   const [arrival, setArrival] = useState<Airport | null>(initial?.destination ?? null);
   const [hours, setHours] = useState<SearchHours>(
@@ -73,30 +70,15 @@ export function SearchForm({ initial, submitLabel = "Search flights", onSubmitte
   );
   const [picker, setPicker] = useState<"Aircraft" | "Airlines" | null>(null);
   const [draft, setDraft] = useState<string[]>([]);
-  const [direct, setDirect] = useState<Flight | null>(null);
   const sameAirport = airport.icao === arrival?.icao;
 
-  function planDirect() {
-    if (!arrival || sameAirport) return;
-    const typeCode = types.length === 1 ? types[0] : "";
-    const icao = airlines.length === 1 ? airlines[0] : undefined;
-    // A user-defined route has no published schedule. SimBrief calculates the block time.
-    setDirect({
-      id: "custom", number: "", airline: { name: icao ?? "", icao },
-      aircraft: { typeCode, model: getAircraftType(typeCode)?.name ?? "" },
-      dep: { airport, scheduledUtc: "" }, arr: { airport: arrival, scheduledUtc: "" },
-      distanceNm: Math.round(distanceNm(airport.lat, airport.lon, arrival.lat, arrival.lon)),
-      blockMinutes: 0, blockEstimated: true,
-    });
-  }
-
-  function search() {
+  function search(surprise: boolean) {
     if (sameAirport) return;
     const settings = { types, airlines, min, max, airport, destination: arrival ?? undefined, hours };
     const link = searchLink(settings);
     saveLast(settings);
     setHistory([settings, ...history.filter((s) => searchLink(s) !== link)].slice(0, 5));
-    router.push(link);
+    router.push(surprise ? link + "&surprise=1" : link);
     onSubmitted?.();
   }
 
@@ -126,7 +108,7 @@ export function SearchForm({ initial, submitLabel = "Search flights", onSubmitte
       </div>
       {sameAirport && <p className="error small" role="alert">Departure and arrival airports must differ.</p>}
       <div className="finder-options">
-        <DurationSlider min={min} max={max} onChange={(a, b) => { setMin(a); setMax(b); }} />
+        <DurationSlider min={min} max={max} onChange={(a, b) => setDuration([a, b])} />
         <div className="lookback">
           <span>Departed within</span>
           <div className="segmented" role="group" aria-label="Search window">
@@ -138,17 +120,12 @@ export function SearchForm({ initial, submitLabel = "Search flights", onSubmitte
           </div>
         </div>
         <div className="finder-actions">
-          {arrival ? (
-            <button type="button" className="btn surprise" disabled={sameAirport} title="Plan this route in SimBrief without a flight search" onClick={planDirect}>
-              <Send size={18} />Plan directly
-            </button>
-          ) : surprise && <button type="button" className="btn surprise" title="Search a random featured route" onClick={() => router.push(surprise[Math.floor(Math.random() * surprise.length)])}>
+          {allowSurprise && <button type="button" className="btn surprise" disabled={sameAirport} onClick={() => search(true)}>
             <Dices size={20} />Surprise me
           </button>}
-          <button className="btn primary" type="button" onClick={search} disabled={sameAirport}><Search size={20} />{submitLabel}</button>
+          <button className="btn primary" type="button" onClick={() => search(false)} disabled={sameAirport}><Search size={20} />{submitLabel}</button>
         </div>
       </div>
-      {direct && <ExportDialog flight={direct} direct onClose={() => setDirect(null)} />}
       {picker && (
         <Modal title={picker} onClose={() => setPicker(null)}>
           {picker === "Aircraft" ? <AircraftPicker selected={draft} onChange={setDraft} /> : <AirlineFilter value={draft} onChange={setDraft} />}

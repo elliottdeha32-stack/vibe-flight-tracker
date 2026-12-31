@@ -4,6 +4,13 @@ import { SEARCH_HOURS, type FlightSearchParams, type SearchHours } from "./types
 export const ALL_TYPES = AIRCRAFT_TYPES.map((t) => t.code);
 export const MIN_DURATION = 30;
 export const MAX_DURATION = 840;
+export const DURATION_STEP = 60;
+
+export function sliderDurationRange(min: number, max: number): [number, number] {
+  const lower = Math.max(0, Math.min(Math.floor(min / DURATION_STEP) * DURATION_STEP, MAX_DURATION - DURATION_STEP));
+  const upper = Math.min(Math.ceil(max / DURATION_STEP) * DURATION_STEP, MAX_DURATION);
+  return [lower, Math.max(lower + DURATION_STEP, upper)];
+}
 
 type Source = { get(name: string): string | null };
 

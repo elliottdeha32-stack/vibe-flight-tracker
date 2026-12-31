@@ -9,21 +9,27 @@ interface AwcMetar {
   rawOb?: string;
   reportTime?: string;
   visib?: number | string;
+  wspd?: number;
+  wgst?: number;
   clouds?: { cover: string; base: number | null }[];
   fltCat?: string;
 }
 
+function visibilityMiles(value: AwcMetar["visib"]): number | undefined {
+  const miles = typeof value === "string" ? parseFloat(value) : value;
+  return miles != null && Number.isFinite(miles) ? miles : undefined;
+}
+
 /** Fallback when the API omits fltCat: derive from visibility (SM) and lowest BKN/OVC/VV ceiling (ft). */
 export function deriveCategory(visib: number | string | undefined, clouds: AwcMetar["clouds"]): FlightCategory | null {
-  const vis = visib === undefined ? NaN : typeof visib === "number" ? visib : parseFloat(visib);
+  const vis = visibilityMiles(visib) ?? Infinity;
   const ceiling = (clouds ?? [])
     .filter((c) => ["BKN", "OVC", "OVX", "VV"].includes(c.cover) && c.base != null)
     .reduce((min, c) => Math.min(min, c.base as number), Infinity);
-  if (Number.isNaN(vis) && ceiling === Infinity) return null;
-  const v = Number.isNaN(vis) ? Infinity : vis;
-  if (v < 1 || ceiling < 500) return "LIFR";
-  if (v < 3 || ceiling < 1000) return "IFR";
-  if (v <= 5 || ceiling <= 3000) return "MVFR";
+  if (vis === Infinity && ceiling === Infinity) return null;
+  if (vis < 1 || ceiling < 500) return "LIFR";
+  if (vis < 3 || ceiling < 1000) return "IFR";
+  if (vis <= 5 || ceiling <= 3000) return "MVFR";
   return "VFR";
 }
 
@@ -31,7 +37,10 @@ const CATEGORIES = new Set(["VFR", "MVFR", "IFR", "LIFR"]);
 
 export function toMetarInfo(m: AwcMetar): MetarInfo {
   const cat = m.fltCat && CATEGORIES.has(m.fltCat) ? (m.fltCat as FlightCategory) : deriveCategory(m.visib, m.clouds);
-  return { icao: m.icaoId, category: cat, raw: m.rawOb, observedAt: m.reportTime };
+  return {
+    icao: m.icaoId, category: cat, raw: m.rawOb, observedAt: m.reportTime,
+    visibilitySm: visibilityMiles(m.visib), windSpeedKt: m.wspd ?? undefined, windGustKt: m.wgst ?? undefined,
+  };
 }
 
 const g = globalThis as unknown as { __metarCache?: Map<string, { at: number; info: MetarInfo }> };

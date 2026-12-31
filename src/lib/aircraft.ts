@@ -89,6 +89,7 @@ export const AIRCRAFT_GROUPS: AircraftGroup[] = [
   { id: "a220", name: "Airbus A220", codes: ["BCS1", "BCS3"] },
   { id: "a330", name: "Airbus A330", codes: ["A332", "A333", "A338", "A339"] },
   { id: "a350", name: "Airbus A350", codes: ["A359", "A35K"] },
+  { id: "a380", name: "Airbus A380", codes: ["A388"] },
   { id: "b737ng", name: "Boeing 737 NG", codes: B737_NG },
   { id: "b737max", name: "Boeing 737 MAX", codes: B737_MAX },
   { id: "b757", name: "Boeing 757", codes: ["B752", "B753"] },
