@@ -4,10 +4,10 @@ A flight simulator companion for finding routes, sending flights to SimBrief, re
 
 ## Plan a flight
 
-1. **Explore** starts at Heathrow with a 1–4 hour duration range. Change airports by city, airport name, ICAO or IATA code. Pick types, aircraft families or saved presets. Search for airlines by name or enter ICAO codes. Leaving either filter empty includes all options.
+1. **Explore** starts at Heathrow with a 1–4 hour duration range. The duration slider moves in one-hour steps. Change airports by city, airport name, ICAO or IATA code. Open an aircraft family to select its variants, then uncheck any you want to omit. You can keep variants across multiple families or load a saved preset. Search for airlines by name or enter ICAO codes. Leaving either filter empty includes all options.
 2. **Search flights** finds recent departures. The search URL includes your filters, so you can share it. Narrow the results, sort or shuffle them, check METARs, or select a destination on the map. The map shows great-circle paths for the current page. SimBrief calculates the actual plan.
-3. **Plan directly** appears when you choose an arrival. Use it to dispatch any airport pair without a schedule lookup. You can enter an ICAO aircraft type outside the search catalog.
-4. **Surprise me** opens a random featured route when the arrival is set to Anywhere. Featured times are approximate. Live departures depend on the selected time window.
+3. **Surprise me** picks one recent departure that matches your filters and has a confirmed aircraft type. **Another flight** draws from the same aircraft type and prefers a different destination when one is available.
+4. **Featured routes** rotate on Explore, with current METARs at the departure, arrival and selected stations near the route giving challenging conditions a higher chance of appearing. Featured durations are approximate.
 5. **Saved** keeps bookmarked flights ready for dispatch. **Logbook** records flights from search, saved flights, imported plans or manual entries. Edit UTC times, aircraft and notes. Filter to see totals and export matching entries to CSV.
 
 ## Run it

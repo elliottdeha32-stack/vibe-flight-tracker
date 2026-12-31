@@ -8,33 +8,19 @@ import {
   PlaneTakeoff, RefreshCw, Search, Shuffle, SlidersHorizontal, X,
 } from "lucide-react";
 import { formatUtcTime } from "@/lib/format";
+import { groupByRoute } from "@/lib/group";
 import { ALL_TYPES, formatDuration, parseQuery } from "@/lib/query";
 import { browseRoutes, cityLabel, ROUTE_ORDER, type RouteOrder } from "@/lib/routeBrowser";
-import type { Airport, Flight, FlightSearchResult, MetarInfo } from "@/lib/types";
+import { pickAnotherFlight, surpriseFlights } from "@/lib/surprise";
+import type { Airport, Flight, FlightSearchResult } from "@/lib/types";
 import { ExportDialog } from "./ExportDialog";
 import { RouteCard } from "./RouteCard";
 import { RouteMap } from "./RouteMap";
 import { SearchForm } from "./SearchWizard";
+import { useWeather } from "./useWeather";
 import styles from "./Results.module.css";
 
 const PAGE_SIZE = 10;
-type Weather = Record<string, MetarInfo>;
-
-function useWeather(ids: string) {
-  const [loaded, setLoaded] = useState<{ ids: string; metars: Weather } | null>(null);
-  useEffect(() => {
-    if (!ids) return;
-    const controller = new AbortController();
-    fetch(`/api/metar?ids=${encodeURIComponent(ids)}`, { signal: controller.signal })
-      .then((r) => r.json())
-      .then(({ metars }) => setLoaded({ ids, metars: metars ?? {} }))
-      .catch(() => {
-        if (!controller.signal.aborted) setLoaded({ ids, metars: {} });
-      });
-    return () => controller.abort();
-  }, [ids]);
-  return loaded?.ids === ids ? loaded.metars : null;
-}
 
 function ShareSearch() {
   const [copied, setCopied] = useState(false);
@@ -184,6 +170,57 @@ function RouteBrowser({ data }: { data: FlightSearchResult }) {
   );
 }
 
+function SurpriseFlight({ data, onEdit }: { data: FlightSearchResult; onEdit: () => void }) {
+  const [pool] = useState(() => surpriseFlights(data.flights));
+  const [seen, setSeen] = useState<Flight[]>(() => {
+    const initial = pickAnotherFlight(pool, []);
+    return initial ? [initial] : [];
+  });
+  const [exporting, setExporting] = useState<Flight | null>(null);
+  const flight = seen.at(-1);
+  const metars = useWeather(flight ? [flight.dep.airport.icao, flight.arr.airport.icao].sort().join(",") : "");
+
+  function reroll() {
+    const next = pickAnotherFlight(pool, seen);
+    if (!next) return;
+    setSeen(seen.some(({ id }) => id === next.id) ? [next] : [...seen, next]);
+  }
+
+  if (!flight) {
+    return (
+      <div className={styles.empty}>
+        <h2>No matching flights with a confirmed aircraft type</h2>
+        <p>Try a wider duration range, more aircraft types or another airport.</p>
+        <button className="btn primary" onClick={onEdit}>Edit search</button>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className={styles.surpriseControls}>
+        <div role="status">
+          <strong>{flight.dep.airport.icao} → {flight.arr.airport.icao}</strong>
+          {" · "}{flight.number} · {flight.aircraft.typeCode}
+          {pool.length === 1 && <p className="muted small">Only one flight matches for this aircraft.</p>}
+        </div>
+        <button type="button" className="btn primary" onClick={reroll} disabled={pool.length < 2}>
+          <Shuffle size={17} /> Another flight
+        </button>
+      </div>
+      <RouteCard
+        key={flight.id}
+        group={groupByRoute([flight])[0]}
+        direct
+        metars={metars}
+        onExport={setExporting}
+        demo={data.source === "demo"}
+      />
+      {exporting && <ExportDialog flight={exporting} onClose={() => setExporting(null)} />}
+    </>
+  );
+}
+
 export function ResultsView() {
   const params = useSearchParams();
   const query = params.toString();
@@ -191,7 +228,9 @@ export function ResultsView() {
 }
 
 function SearchResults({ query }: { query: string }) {
-  const parsed = useMemo(() => parseQuery(new URLSearchParams(query)), [query]);
+  const search = useMemo(() => new URLSearchParams(query), [query]);
+  const parsed = useMemo(() => parseQuery(search), [search]);
+  const surprise = search.get("surprise") === "1";
   const [editing, setEditing] = useState(false);
   const [loaded, setLoaded] = useState<{ data?: FlightSearchResult; error?: string } | null>(null);
   const [retry, setRetry] = useState(0);
@@ -244,7 +283,7 @@ function SearchResults({ query }: { query: string }) {
       <header className={styles.heading}>
         <div>
           <h1>
-            {destination && origin ? `${cityLabel(origin)} → ${cityLabel(destination)}`
+            {surprise ? "Surprise flight" : destination && origin ? `${cityLabel(origin)} → ${cityLabel(destination)}`
               : `Flights from ${origin ? cityLabel(origin) : params.airport}`}
           </h1>
           <p>
@@ -255,9 +294,9 @@ function SearchResults({ query }: { query: string }) {
         </div>
         <div className={styles.actions}>
           <ShareSearch />
-          <button className="btn" onClick={refresh} disabled={!data || editing} title="Refresh flights" aria-label="Refresh flights">
+          {!surprise && <button className="btn" onClick={refresh} disabled={!data || editing} title="Refresh flights" aria-label="Refresh flights">
             <RefreshCw size={16} />
-          </button>
+          </button>}
           <button className="btn primary" onClick={() => setEditing(!editing)} disabled={!data} aria-expanded={editing}>
             {editing ? <X size={17} /> : <SlidersHorizontal size={17} />}
             {editing ? "Cancel" : "Edit search"}
@@ -272,6 +311,7 @@ function SearchResults({ query }: { query: string }) {
           }}
           submitLabel="Update results"
           onSubmitted={() => setEditing(false)}
+          allowSurprise={surprise}
         />
       )}
       {!data ? (
@@ -289,7 +329,9 @@ function SearchResults({ query }: { query: string }) {
             )}
           </div>
           {data.warnings.map((w) => <p key={w} className="notice">{w}</p>)}
-          {data.flights.length ? (
+          {surprise ? (
+            <SurpriseFlight data={data} onEdit={() => setEditing(true)} />
+          ) : data.flights.length ? (
             <RouteBrowser data={data} />
           ) : (
             <div className={styles.empty}>

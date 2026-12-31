@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { AIRCRAFT_TYPES } from "./aircraft";
-import { parseQuery, toQuery } from "./query";
+import { parseQuery, sliderDurationRange, toQuery } from "./query";
 import { searchFlights } from "./search";
 
 beforeAll(() => {
@@ -30,6 +30,15 @@ describe("query parsing", () => {
 
   it("defaults to a 12-hour window", () => {
     expect(parseQuery(new URLSearchParams("types=A320&airport=EGLL"))).toHaveProperty("params.hours", 12);
+  });
+
+  it("rounds a saved quarter-hour range outward when loaded into the hourly slider", () => {
+    expect(sliderDurationRange(75, 225)).toEqual([60, 240]);
+    expect(sliderDurationRange(30, 45)).toEqual([0, 60]);
+    expect(sliderDurationRange(840, 1440)).toEqual([780, 840]);
+    const legacy = parseQuery(new URLSearchParams("types=A320&airport=EGLL&min=75&max=225"));
+    expect(legacy).toHaveProperty("params.minMinutes", 75);
+    expect(legacy).toHaveProperty("params.maxMinutes", 225);
   });
 });
 

@@ -77,4 +77,7 @@ export interface MetarInfo {
   category: FlightCategory | null;
   raw?: string;
   observedAt?: string;
+  visibilitySm?: number;
+  windSpeedKt?: number;
+  windGustKt?: number;
 }

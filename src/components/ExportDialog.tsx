@@ -2,7 +2,7 @@
 
 import { Check, Copy, ExternalLink, Plane, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { AIRCRAFT_TYPES, getAircraftType } from "@/lib/aircraft";
+import { getAircraftType } from "@/lib/aircraft";
 import { formatUtcDate, formatUtcTime } from "@/lib/format";
 import { formatDuration } from "@/lib/query";
 import {
@@ -81,7 +81,7 @@ function DispatchActions({ url }: { url?: string }) {
   );
 }
 
-export function ExportDialog({ flight, onClose, direct = false }: { flight: Flight; onClose: () => void; direct?: boolean }) {
+export function ExportDialog({ flight, onClose }: { flight: Flight; onClose: () => void }) {
   const [now, setNow] = useState(() => new Date());
   const [mode, setMode] = useState<DateMode | "custom">("soon");
   const [custom, setCustom] = useState(() => {
@@ -108,7 +108,7 @@ export function ExportDialog({ flight, onClose, direct = false }: { flight: Flig
     : undefined;
 
   return (
-    <Modal title={direct ? "Plan in SimBrief" : "Export to SimBrief"} onClose={onClose}>
+    <Modal title="Export to SimBrief" onClose={onClose}>
       <div className={styles.content}>
         <div className={styles.preview}>
           <div className={styles.route}>
@@ -118,32 +118,20 @@ export function ExportDialog({ flight, onClose, direct = false }: { flight: Flig
             </div>
             <div className={styles.track}>
               <div><Plane size={18} aria-hidden="true" /></div>
-              <span>{direct ? flight.distanceNm + " nm" : (flight.blockEstimated ? "Est. " : "") + formatDuration(flight.blockMinutes)}</span>
+              <span>{(flight.blockEstimated ? "Est. " : "") + formatDuration(flight.blockMinutes)}</span>
             </div>
             <div role="group" aria-label="Arrival">
               <strong>{flight.arr.airport.icao}</strong>
-              <span>{direct ? "Arrival" : timestamp(arrival)}</span>
+              <span>{timestamp(arrival)}</span>
             </div>
           </div>
-          {direct ? <div className={styles.caption}>SimBrief will calculate your route and flight time.</div> : <div className={styles.caption}>
+          <div className={styles.caption}>
             {details.airline === (flight.airline.icao || flight.airline.iata) ? flight.airline.name : details.airline}
             {details.fltnum && ` ${details.fltnum}`}
             {typeCode && (details.airline || details.fltnum) && " · "}
             {getAircraftType(typeCode)?.name ?? typeCode}
-          </div>}
+          </div>
         </div>
-
-        {direct && (
-          <label>
-            Aircraft ICAO type
-            <input list="dispatch-types" required maxLength={4} value={typeCode} placeholder="e.g. A320, B738 or C172"
-              onChange={(e) => setTypeCode(e.target.value.toUpperCase())} aria-invalid={!!typeCode && !validType} />
-            <datalist id="dispatch-types">
-              {AIRCRAFT_TYPES.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}
-            </datalist>
-            {!!typeCode && !validType && <span className={styles.error}>Enter 2–4 letters or digits.</span>}
-          </label>
-        )}
 
         {!!flight.typeCandidates?.length && (
           <label>
@@ -160,7 +148,7 @@ export function ExportDialog({ flight, onClose, direct = false }: { flight: Flig
         <fieldset>
           <legend>Departure time (UTC)</legend>
           <div className={styles.switch}>
-            {schedules.filter(([value]) => !direct || value !== "original").map(([value, name]) => (
+            {schedules.map(([value, name]) => (
               <label key={value}>
                 <input type="radio" name="dateMode" checked={mode === value} onChange={() => setMode(value)} />
                 {name}

@@ -1,26 +1,44 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Clock3, History, Plane } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock3, CloudSun, History, Plane } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import type { FeaturedRoute } from "@/lib/featuredRoutes";
+import { mulberry32 } from "@/lib/geo";
 import { formatDuration, MAX_DURATION } from "@/lib/query";
+import type { MetarInfo } from "@/lib/types";
+import { weatherHighlight } from "@/lib/weather";
 import { useRecentSearches, searchLink } from "./SearchWizard";
+import { useWeather } from "./useWeather";
 
-interface FeaturedRoute {
-  airport: string;
-  destination: string;
-  from: string;
-  to: string;
-  photo: number;
-  distance: number;
-  duration: string;
-  href: string;
+function orderRoutes(routes: FeaturedRoute[], metars: Record<string, MetarInfo> | null, seed: number, now: number) {
+  const random = mulberry32(seed);
+  const ranked = routes.map((route) => {
+    const highlights = route.stations.flatMap((station) => {
+      const condition = weatherHighlight(metars?.[station], now);
+      return condition ? [{ ...condition, station }] : [];
+    });
+    const highlight = highlights.sort((a, b) => b.score - a.score)[0];
+    // Weighted sampling without replacement keeps the order varied in both calm and active weather.
+    const weight = 1 + (highlight?.score ?? 0) ** 2;
+    return { ...route, highlight, priority: -Math.log(1 - random()) / weight };
+  }).sort((a, b) => a.priority - b.priority);
+  const ordered: typeof ranked = [];
+  while (ranked.length) {
+    const recent = ordered.slice(-2).map((route) => route.destination);
+    const next = ranked.findIndex((route) => !recent.includes(route.destination));
+    ordered.push(ranked.splice(Math.max(0, next), 1)[0]);
+  }
+  return ordered;
 }
 
-export function FeaturedRoutes({ routes }: { routes: FeaturedRoute[] }) {
+export function FeaturedRoutes({ routes, seed, now }: { routes: FeaturedRoute[]; seed: number; now: number }) {
   const [offset, setOffset] = useState(0);
-  const items = [...routes.slice(offset), ...routes.slice(0, offset)].slice(0, 3);
-  const advance = (n: number) => setOffset((o) => (o + n + routes.length) % routes.length);
+  const ids = useMemo(() => [...new Set(routes.flatMap((route) => route.stations))].sort().join(","), [routes]);
+  const metars = useWeather(ids);
+  const ordered = useMemo(() => orderRoutes(routes, metars, seed, now), [routes, metars, seed, now]);
+  const items = [...ordered.slice(offset), ...ordered.slice(0, offset)].slice(0, 3);
+  const advance = (n: number) => setOffset((o) => (o + n + ordered.length) % ordered.length);
 
   return (
     <section className="featured">
@@ -43,6 +61,12 @@ export function FeaturedRoutes({ routes }: { routes: FeaturedRoute[] }) {
               <div className="dest-distance"><div><Plane size={18} fill="currentColor" /></div>{item.distance.toLocaleString("en-US")} nm</div>
               <div><b>{item.destination}</b><span>{item.to}</span></div>
             </div>
+            {item.highlight && (
+              <div className="dest-weather" title="Current observed weather from Aviation Weather Center">
+                <CloudSun size={15} aria-hidden="true" />
+                <span>{item.highlight.label} at {item.highlight.station}</span>
+              </div>
+            )}
           </Link>
         ))}
       </div>
