@@ -18,6 +18,7 @@ export interface FlightProvider {
   name: "aerodatabox" | "demo";
   /** Departures from an airport over the last `opts.hours` hours. Throws on provider errors. */
   getDepartures(origin: Airport, opts: DepartureOptions): Promise<Flight[]>;
+  getArrivals?(destination: Airport, opts: DepartureOptions): Promise<Flight[]>;
 }
 
 export class ProviderError extends Error {

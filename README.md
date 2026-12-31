@@ -4,10 +4,10 @@ A flight simulator companion for finding routes, sending flights to SimBrief, re
 
 ## Plan a flight
 
-1. **Explore** starts at Heathrow with a 1–4 hour duration range. The duration slider moves in one-hour steps. Change airports by city, airport name, ICAO or IATA code. Open an aircraft family to select its variants, then uncheck any you want to omit. You can keep variants across multiple families or load a saved preset. Search for airlines by name or enter ICAO codes. Leaving either filter empty includes all options.
+1. **Explore** starts at Heathrow with a 1–4 hour duration range. The duration slider moves in one-hour steps. Find airports by city, airport name, ICAO or IATA code, or choose Anywhere for either airport. Open an aircraft family to select its variants, then uncheck any you want to omit. You can keep variants across multiple families or load a saved preset. Search for airlines by name or enter ICAO codes. Leaving either filter empty includes all options.
 2. **Search flights** finds recent departures. The search URL includes your filters, so you can share it. Narrow the results, sort or shuffle them, check METARs, or select a destination on the map. The map shows great-circle paths for the current page. SimBrief calculates the actual plan.
-3. **Surprise me** picks one recent departure that matches your filters and has a confirmed aircraft type. **Another flight** draws from the same aircraft type and prefers a different destination when one is available.
-4. **Featured routes** rotate on Explore, with current METARs at the departure, arrival and selected stations near the route giving challenging conditions a higher chance of appearing. Featured durations are approximate.
+3. **Surprise me** uses the aircraft filter to pick a flight between two randomly selected airports. **Another flight** keeps the exact aircraft type and looks for a different departure and arrival. If the live sample has too few confirmed matches, the app labels and shows simulated flights.
+4. **Featured routes** rotate between hubs and regional airports such as Asturias and Fresno, with current METARs at the departure, arrival and selected stations near the route giving challenging conditions a higher chance of appearing. Featured durations are approximate.
 5. **Saved** keeps bookmarked flights ready for dispatch. **Logbook** records flights from search, saved flights, imported plans or manual entries. Edit UTC times, aircraft and notes. Filter to see totals and export matching entries to CSV.
 
 ## Run it
@@ -28,6 +28,7 @@ Use Node 24 for development. The app runs in demo mode with no credentials. Sear
 | **Demo** | no key | Generated departures with simulated flight numbers, schedules and registrations. Results are labeled as demo data. Weather, photos and SimBrief require internet access. |
 
 - The free RapidAPI plan allows roughly 400 API units a month (one airport lookup costs a couple), so searches are cached. Watch your usage on RapidAPI.
+- With Anywhere as the departure, live searches check the selected airport's arrivals or, when both airports are open, sample three departure airports. Refresh to check a new sample.
 - Routes are ranked by their matching departures in the selected 12- or 24-hour window. The busiest routes appear first by default.
 - Duration is the scheduled block time (arrival − departure); if the arrival time is missing it is estimated from distance and marked "est.".
 - The AeroDataBox endpoint returns at most 12 hours per call, so a 12 h search is one API call and a 24 h search is two (the last 12 h, then the 12 h before). Each 12-hour block is cached per airport for 60 minutes, so a 24 h search right after a 12 h one at the same airport only costs one extra call.
@@ -37,8 +38,6 @@ Use Node 24 for development. The app runs in demo mode with no credentials. Sear
 ## Other data sources
 
 - **Map** uses bundled Natural Earth geographic outlines via [world-atlas](https://github.com/topojson/world-atlas), loaded on demand. No tile server or key is needed.
-- **Explore artwork** uses generated illustrations of an airliner and nine destinations, served locally as WebP files.
-
 - **Weather**: [aviationweather.gov](https://aviationweather.gov/data/api/) METARs, cached 5 minutes. Airport dots: green VFR, blue MVFR, red IFR, magenta LIFR, grey no METAR.
 - **Photos**: [Planespotters.net](https://www.planespotters.net/photo/api) by registration (credited and linked). JetPhotos has no public API. When an airframe has no photo, a representative photo of the type from its Wikipedia article is shown, labelled "Reference image".
 - **Airports**: [OurAirports](https://ourairports.com/data/) (public domain), committed as `data/airports.json`. Regenerate with `npm run build:airports`.

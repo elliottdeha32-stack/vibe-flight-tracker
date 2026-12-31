@@ -114,6 +114,53 @@ describe("flight search for route browsing", () => {
     vi.useRealTimers();
   });
 
+  it("uses one arrival-board request for Anywhere trips into a specific airport", async () => {
+    vi.stubEnv("RAPIDAPI_KEY", "test-key");
+    vi.stubEnv("FLIGHT_PROVIDER", "aerodatabox");
+    vi.setSystemTime(new Date("2026-12-11T12:00:00Z"));
+    const fetchFlights = vi.fn(async (url: string) => {
+      expect(new URL(url).searchParams.get("direction")).toBe("Arrival");
+      expect(new URL(url).pathname).toMatch(/\/LFPG$/);
+      return Response.json({
+        arrivals: [{
+          ...item,
+          departure: { ...item.departure, airport: { icao: "EGLL" } },
+          arrival: undefined,
+          movement: { scheduledTime: { utc: "2026-12-11 11:00Z" } },
+        }],
+      });
+    });
+    vi.stubGlobal("fetch", fetchFlights);
+
+    const response = await getFlights(new Request("http://localhost/api/flights?airport=anywhere&destination=LFPG&types=A320"));
+    expect(response.status).toBe(200);
+    const data: FlightSearchResult = await response.json();
+    expect(data.origin).toBeUndefined();
+    expect(data.flights[0]).toMatchObject({ dep: { airport: { icao: "EGLL" } }, arr: { airport: { icao: "LFPG" } } });
+    expect(fetchFlights).toHaveBeenCalledTimes(1);
+  });
+
+  it("limits a surprise lookup to three live airport boards before using labelled demo flights", async () => {
+    vi.stubEnv("RAPIDAPI_KEY", "test-key");
+    vi.stubEnv("FLIGHT_PROVIDER", "aerodatabox");
+    vi.setSystemTime(new Date("2026-12-11T12:00:00Z"));
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const fetchFlights = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchFlights);
+    try {
+      const response = await getFlights(new Request("http://localhost/api/flights?surprise=1&types=AT72"));
+      expect(response.status).toBe(200);
+      const data: FlightSearchResult = await response.json();
+      expect(data.source).toBe("demo");
+      expect(data.warnings.join(" ")).toContain("Showing simulated flights");
+      expect(data.flights.length).toBeGreaterThan(1);
+      expect(data.flights.every(({ aircraft }) => aircraft.typeCode === "AT72")).toBe(true);
+      expect(fetchFlights).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it("counts every matching departure in each window before ranking routes", async () => {
     vi.stubEnv("RAPIDAPI_KEY", "test-key");
     vi.stubEnv("FLIGHT_PROVIDER", "aerodatabox");

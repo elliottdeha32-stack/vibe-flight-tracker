@@ -69,23 +69,23 @@ function toAirport(a: AdbAirport | undefined): Airport | undefined {
   };
 }
 
-/**
- * Maps one FIDS departure (requested with withLeg=true) to a Flight.
- * With withLeg the departure airport is omitted when it equals the requested one, so we fall back to `origin`.
- * Returns null for flights we can't use (cancelled, unknown aircraft, missing times/airports).
- */
-export function mapAdbFlight(item: AdbFlight, origin: Airport): Flight | null {
+type Direction = "Departure" | "Arrival";
+
+/** The requested airport can be omitted on its own leg in FIDS responses. */
+export function mapAdbFlight(item: AdbFlight, airport: Airport, direction: Direction = "Departure"): Flight | null {
   if (item.isCargo || (item.status && SKIP_STATUS.has(item.status))) return null;
   const type = resolveType(item.aircraft?.model, item.aircraft?.reg, item.aircraft?.modeS);
   if (!type || !item.number) return null;
 
-  const depUtc = parseAdbTime(item.departure?.scheduledTime?.utc);
-  const arrAirport = toAirport(item.arrival?.airport);
-  if (!depUtc || !arrAirport) return null;
-  const depAirport = toAirport(item.departure?.airport) ?? origin;
+  const departure = item.departure ?? (direction === "Departure" ? item.movement : undefined);
+  const arrival = item.arrival ?? (direction === "Arrival" ? item.movement : undefined);
+  const depUtc = parseAdbTime(departure?.scheduledTime?.utc);
+  const depAirport = toAirport(departure?.airport) ?? (direction === "Departure" ? airport : undefined);
+  const arrAirport = toAirport(arrival?.airport) ?? (direction === "Arrival" ? airport : undefined);
+  if (!depUtc || !depAirport || !arrAirport || depAirport.icao === arrAirport.icao) return null;
 
   const nm = distanceNm(depAirport.lat, depAirport.lon, arrAirport.lat, arrAirport.lon);
-  const arrUtc = parseAdbTime(item.arrival?.scheduledTime?.utc);
+  const arrUtc = parseAdbTime(arrival?.scheduledTime?.utc);
   let blockMinutes = arrUtc ? Math.round((Date.parse(arrUtc) - Date.parse(depUtc)) / 60000) : NaN;
   const blockEstimated = !(blockMinutes >= 20 && blockMinutes <= 20 * 60);
   if (blockEstimated) blockMinutes = estimateBlockMinutes(nm);
@@ -93,16 +93,16 @@ export function mapAdbFlight(item: AdbFlight, origin: Airport): Flight | null {
   const dep: FlightEndpoint = {
     airport: depAirport,
     scheduledUtc: depUtc,
-    scheduledLocal: item.departure?.scheduledTime?.local,
-    gate: item.departure?.gate,
-    terminal: item.departure?.terminal,
+    scheduledLocal: departure?.scheduledTime?.local,
+    gate: departure?.gate,
+    terminal: departure?.terminal,
   };
   const arr: FlightEndpoint = {
     airport: arrAirport,
     scheduledUtc: arrUtc ?? new Date(Date.parse(depUtc) + blockMinutes * 60000).toISOString(),
-    scheduledLocal: item.arrival?.scheduledTime?.local,
-    gate: item.arrival?.gate,
-    terminal: item.arrival?.terminal,
+    scheduledLocal: arrival?.scheduledTime?.local,
+    gate: arrival?.gate,
+    terminal: arrival?.terminal,
   };
 
   const reg = item.aircraft?.reg;
@@ -132,9 +132,9 @@ const BLOCK_MINUTES = 720;
 const g = globalThis as unknown as { __adbCache?: Map<string, { at: number; flights: Flight[] }> };
 const cache = (g.__adbCache ??= new Map());
 
-async function fetchBlock(apiKey: string, origin: Airport, block: number, now: Date): Promise<Flight[]> {
+async function fetchBlock(apiKey: string, airport: Airport, direction: Direction, block: number, now: Date): Promise<Flight[]> {
   // Cached per airport and block, so a 24 h search right after a 12 h one only costs one extra call.
-  const key = `${origin.icao}:${block}`;
+  const key = `${airport.icao}:${direction}:${block}`;
   const hit = cache.get(key);
   if (hit && now.getTime() - hit.at < TTL_MS) return hit.flights;
 
@@ -142,7 +142,7 @@ async function fetchBlock(apiKey: string, origin: Airport, block: number, now: D
   const query = new URLSearchParams({
     offsetMinutes: String(-BLOCK_MINUTES * (block + 1)),
     durationMinutes: String(BLOCK_MINUTES),
-    direction: "Departure",
+    direction,
     withLeg: "true",
     withCancelled: "false",
     withCodeshared: "false",
@@ -151,7 +151,7 @@ async function fetchBlock(apiKey: string, origin: Airport, block: number, now: D
   });
   let res: Response;
   for (let attempt = 0; ; attempt++) {
-    res = await fetch(`https://${HOST}/flights/airports/icao/${origin.icao}?${query}`, {
+    res = await fetch(`https://${HOST}/flights/airports/icao/${airport.icao}?${query}`, {
       headers: { "X-RapidAPI-Key": apiKey, "X-RapidAPI-Host": HOST },
       signal: AbortSignal.timeout(20_000),
     });
@@ -164,29 +164,33 @@ async function fetchBlock(apiKey: string, origin: Airport, block: number, now: D
   if (res.status === 429) {
     throw new ProviderError("AeroDataBox rate limit reached; try again shortly.", "rate-limit");
   }
-  if (res.status === 204 || res.status === 404) return [];
-  if (!res.ok) throw new ProviderError(`AeroDataBox returned HTTP ${res.status} for ${origin.icao}.`, "upstream");
+  if (res.status === 204 || res.status === 404) {
+    cache.set(key, { at: now.getTime(), flights: [] });
+    return [];
+  }
+  if (!res.ok) throw new ProviderError(`AeroDataBox returned HTTP ${res.status} for ${airport.icao}.`, "upstream");
 
-  const body = (await res.json()) as { departures?: AdbFlight[] | null };
-  const flights = (body.departures ?? [])
-    .map((f) => mapAdbFlight(f, origin))
+  const body = (await res.json()) as { departures?: AdbFlight[] | null; arrivals?: AdbFlight[] | null };
+  const flights = ((direction === "Departure" ? body.departures : body.arrivals) ?? [])
+    .map((f) => mapAdbFlight(f, airport, direction))
     .filter((f): f is Flight => f !== null);
   cache.set(key, { at: now.getTime(), flights });
   return flights;
 }
 
 export function createAeroDataBoxProvider(apiKey: string): FlightProvider {
+  async function getMovements(airport: Airport, direction: Direction, opts: DepartureOptions) {
+    const blocks = Math.max(1, Math.ceil((opts.hours * 60) / BLOCK_MINUTES));
+    // One block at a time to respect the free plan's per-second rate limit.
+    const byId = new Map<string, Flight>();
+    for (let i = 0; i < blocks; i++) {
+      for (const flight of await fetchBlock(apiKey, airport, direction, i, opts.now)) byId.set(flight.id, flight);
+    }
+    return [...byId.values()];
+  }
   return {
     name: "aerodatabox",
-    async getDepartures(origin: Airport, opts: DepartureOptions) {
-      const blocks = Math.max(1, Math.ceil((opts.hours * 60) / BLOCK_MINUTES));
-      // One block at a time: parallel calls trip the free plan's per-second rate limit.
-      // A flight on a block boundary can appear in both blocks.
-      const byId = new Map<string, Flight>();
-      for (let i = 0; i < blocks; i++) {
-        for (const f of await fetchBlock(apiKey, origin, i, opts.now)) byId.set(f.id, f);
-      }
-      return [...byId.values()];
-    },
+    getDepartures: (origin, opts) => getMovements(origin, "Departure", opts),
+    getArrivals: (destination, opts) => getMovements(destination, "Arrival", opts),
   };
 }

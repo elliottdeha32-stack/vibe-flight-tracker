@@ -59,6 +59,7 @@ function RouteBrowser({ data }: { data: FlightSearchResult }) {
   const [seed, setSeed] = useState(0);
   const [page, setPage] = useState(0);
   const [showMap, setShowMap] = useState(false);
+  const [mapDeparture, setMapDeparture] = useState("");
   const [exporting, setExporting] = useState<Flight | null>(null);
   const toolbar = useRef<HTMLDivElement>(null);
 
@@ -66,8 +67,10 @@ function RouteBrowser({ data }: { data: FlightSearchResult }) {
   const pages = Math.ceil(routes.length / PAGE_SIZE);
   const count = routes.reduce((sum, route) => sum + route.options.length, 0);
   const sample = useMemo(() => routes.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE), [page, routes]);
-  const destinations = useMemo(() => sample.map((route) => route.arr), [sample]);
-  const ids = sample.length ? [data.origin.icao, ...destinations.map((a) => a.icao)].sort().join(",") : "";
+  const departures = [...new Map(sample.map(({ dep }) => [dep.icao, dep])).values()];
+  const mapOrigin = departures.find(({ icao }) => icao === mapDeparture) ?? departures[0];
+  const mapDestinations = sample.filter(({ dep }) => dep.icao === mapOrigin?.icao).map(({ arr }) => arr);
+  const ids = [...new Set(sample.flatMap(({ dep, arr }) => [dep.icao, arr.icao]))].sort().join(",");
   const metars = useWeather(ids);
 
   function changePage(next: number) {
@@ -76,8 +79,8 @@ function RouteBrowser({ data }: { data: FlightSearchResult }) {
     toolbar.current?.scrollIntoView({ block: "start" });
   }
 
-  function showRoute(airport: Airport) {
-    const card = document.getElementById(`route-${data.origin.icao}-${airport.icao}`);
+  function showRoute(origin: Airport, destination: Airport) {
+    const card = document.getElementById(`route-${origin.icao}-${destination.icao}`);
     card?.focus({ preventScroll: true });
     card?.scrollIntoView({ block: "center" });
   }
@@ -97,7 +100,7 @@ function RouteBrowser({ data }: { data: FlightSearchResult }) {
             <input
               type="search"
               placeholder="City, airline, aircraft or flight"
-              aria-label="Filter results by destination, airline, aircraft, registration or flight"
+              aria-label="Filter results by airport, airline, aircraft, registration or flight"
               value={filter}
               onChange={(e) => { setFilter(e.target.value); setPage(0); }}
             />
@@ -135,8 +138,18 @@ function RouteBrowser({ data }: { data: FlightSearchResult }) {
         </div>
       </section>
 
-      {showMap && sample.length > 0 && (
-        <RouteMap origin={data.origin} destinations={destinations} onSelect={showRoute} />
+      {showMap && mapOrigin && (
+        <>
+          {departures.length > 1 && (
+            <label className={styles.mapDeparture}>
+              Map departure
+              <select value={mapOrigin.icao} onChange={(e) => setMapDeparture(e.target.value)}>
+                {departures.map((airport) => <option key={airport.icao} value={airport.icao}>{airport.icao} · {cityLabel(airport)}</option>)}
+              </select>
+            </label>
+          )}
+          <RouteMap origin={mapOrigin} destinations={mapDestinations} onSelect={(airport) => showRoute(mapOrigin, airport)} />
+        </>
       )}
       {!routes.length && (
         <div className={styles.empty}>
@@ -190,7 +203,7 @@ function SurpriseFlight({ data, onEdit }: { data: FlightSearchResult; onEdit: ()
     return (
       <div className={styles.empty}>
         <h2>No matching flights with a confirmed aircraft type</h2>
-        <p>Try a wider duration range, more aircraft types or another airport.</p>
+        <p>Try selecting more aircraft types.</p>
         <button className="btn primary" onClick={onEdit}>Edit search</button>
       </div>
     );
@@ -230,7 +243,6 @@ export function ResultsView() {
 function SearchResults({ query }: { query: string }) {
   const search = useMemo(() => new URLSearchParams(query), [query]);
   const parsed = useMemo(() => parseQuery(search), [search]);
-  const surprise = search.get("surprise") === "1";
   const [editing, setEditing] = useState(false);
   const [loaded, setLoaded] = useState<{ data?: FlightSearchResult; error?: string } | null>(null);
   const [retry, setRetry] = useState(0);
@@ -272,6 +284,7 @@ function SearchResults({ query }: { query: string }) {
   }
 
   const { params } = parsed;
+  const surprise = params.surprise;
   const data = loaded?.data;
   const { origin, destination } = data ?? {};
   const aircraft = params.types.length === ALL_TYPES.length ? "All aircraft"
@@ -283,13 +296,16 @@ function SearchResults({ query }: { query: string }) {
       <header className={styles.heading}>
         <div>
           <h1>
-            {surprise ? "Surprise flight" : destination && origin ? `${cityLabel(origin)} → ${cityLabel(destination)}`
-              : `Flights from ${origin ? cityLabel(origin) : params.airport}`}
+            {surprise ? "Surprise flight" : params.destination
+              ? `${origin ? cityLabel(origin) : params.airport ?? "Anywhere"} → ${destination ? cityLabel(destination) : params.destination}`
+              : `Flights from ${origin ? cityLabel(origin) : params.airport ?? "anywhere"}`}
           </h1>
           <p>
-            {params.airport}{params.destination && ` → ${params.destination}`} · {aircraft}
-            {params.airlines.length > 0 && ` · ${params.airlines.join(", ")}`}
-            {" · "}{formatDuration(params.minMinutes)}–{formatDuration(params.maxMinutes)} · Last {params.hours}h
+            {surprise ? aircraft : <>
+              {params.airport ?? "Anywhere"}{params.destination && ` → ${params.destination}`} · {aircraft}
+              {params.airlines.length > 0 && ` · ${params.airlines.join(", ")}`}
+              {" · "}{formatDuration(params.minMinutes)}–{formatDuration(params.maxMinutes)} · Last {params.hours}h
+            </>}
           </p>
         </div>
         <div className={styles.actions}>
@@ -307,7 +323,7 @@ function SearchResults({ query }: { query: string }) {
         <SearchForm
           initial={{
             types: params.types, airlines: params.airlines, min: params.minMinutes, max: params.maxMinutes,
-            airport: origin, destination, hours: params.hours,
+            airport: origin ?? null, destination, hours: params.hours,
           }}
           submitLabel="Update results"
           onSubmitted={() => setEditing(false)}
@@ -317,7 +333,8 @@ function SearchResults({ query }: { query: string }) {
       {!data ? (
         <div className={styles.empty} role="status">
           <PlaneTakeoff size={28} color="#2161ed" />
-          <strong>Looking up departures from {params.airport}…</strong>
+          <strong>{surprise ? "Finding a surprise flight…" : params.airport
+            ? `Looking up departures from ${params.airport}…` : "Looking up flights from multiple airports…"}</strong>
         </div>
       ) : (
         <>
@@ -325,7 +342,7 @@ function SearchResults({ query }: { query: string }) {
             {data.source === "demo" ? (
               <><strong className={styles.demo}>Demo data</strong> Flights and registrations are simulated.</>
             ) : (
-              <><strong>AeroDataBox</strong> Recent departures · Checked at {formatUtcTime(data.generatedAt)}</>
+              <><strong>AeroDataBox</strong> Recent flights · Checked at {formatUtcTime(data.generatedAt)}</>
             )}
           </div>
           {data.warnings.map((w) => <p key={w} className="notice">{w}</p>)}

@@ -9,6 +9,7 @@ import { formatDuration, MAX_DURATION } from "@/lib/query";
 import type { MetarInfo } from "@/lib/types";
 import { weatherHighlight } from "@/lib/weather";
 import { useRecentSearches, searchLink } from "./SearchWizard";
+import { DEFAULT_AIRPORT } from "./DeparturePicker";
 import { useWeather } from "./useWeather";
 
 function orderRoutes(routes: FeaturedRoute[], metars: Record<string, MetarInfo> | null, seed: number, now: number) {
@@ -52,14 +53,14 @@ export function FeaturedRoutes({ routes, seed, now }: { routes: FeaturedRoute[];
       <div className="destinations" aria-live="polite">
         {items.map((item) => (
           <Link className="destination" key={item.href} href={item.href} prefetch={false}>
-            <div className="dest-image">
-              <div style={{ backgroundPosition: ((item.photo % 3) * 50) + "% " + (Math.floor(item.photo / 3) * 50) + "%" }} />
-              <span title="Estimated flight duration"><Clock3 size={14} />{item.duration}</span>
-            </div>
             <div className="dest-route">
               <div><b>{item.airport}</b><span>{item.from}</span></div>
-              <div className="dest-distance"><div><Plane size={18} fill="currentColor" /></div>{item.distance.toLocaleString("en-US")} nm</div>
+              <div className="dest-track" aria-hidden="true"><Plane size={18} fill="currentColor" /></div>
               <div><b>{item.destination}</b><span>{item.to}</span></div>
+            </div>
+            <div className="dest-meta">
+              <span title="Estimated flight duration"><Clock3 size={14} aria-hidden="true" />{item.duration}</span>
+              <span>{item.distance.toLocaleString("en-US")} nm</span>
             </div>
             {item.highlight && (
               <div className="dest-weather" title="Current observed weather from Aviation Weather Center">
@@ -87,7 +88,7 @@ export function RecentSearches() {
         {searches.map((s) => (
           <Link key={searchLink(s)} href={searchLink(s)} prefetch={false}>
             <History size={16} />
-            <strong>{s.airport?.icao} → {s.destination?.icao || "Anywhere"}</strong>
+            <strong>{s.airport === null ? "Anywhere" : (s.airport ?? DEFAULT_AIRPORT).icao} → {s.destination?.icao || "Anywhere"}</strong>
             <span>{formatDuration(s.min)}–{formatDuration(s.max)}{s.max === MAX_DURATION && "+"}</span>
             {s.types.length > 0 && <span>{s.types.length === 1 ? s.types[0] : s.types.length + " types"}</span>}
             {!!s.airlines?.length && <span>{s.airlines.join(", ")}</span>}

@@ -35,7 +35,7 @@ export function AirportPicker({ selected, onSelect, arrival = false }: {
   const query = input.trim().toLowerCase();
   const defaults = [...recents, ...hubs.filter((a) => !recents.some((r) => r.icao === a.icao))].slice(0, 6);
   const airports = !query ? defaults : found?.query === query ? found.airports : [];
-  const options = arrival && !query ? [null, ...airports] : airports;
+  const options = query ? airports : [null, ...airports];
   const index = Math.min(active, options.length - 1);
 
   useEffect(() => {
