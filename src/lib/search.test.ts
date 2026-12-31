@@ -1,7 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { AIRCRAFT_TYPES } from "./aircraft";
+import { featuredRoutes } from "./featuredRoutes";
+import { mulberry32 } from "./geo";
 import { parseQuery, sliderDurationRange, toQuery } from "./query";
 import { searchFlights } from "./search";
+import { hasWorldwideSurprises } from "./surprise";
 
 beforeAll(() => {
   process.env.FLIGHT_PROVIDER = "demo";
@@ -30,6 +33,24 @@ describe("query parsing", () => {
 
   it("defaults to a 12-hour window", () => {
     expect(parseQuery(new URLSearchParams("types=A320&airport=EGLL"))).toHaveProperty("params.hours", 12);
+  });
+
+  it("round-trips Anywhere as the departure while keeping the arrival filter", () => {
+    const parsed = parseQuery(new URLSearchParams("types=A320&airport=anywhere&destination=LEAS"));
+    if ("error" in parsed) throw new Error(parsed.error);
+    expect(parsed.params.airport).toBeUndefined();
+    expect(parsed.params.destination).toBe("LEAS");
+    expect(new URLSearchParams(toQuery(parsed.params)).get("airport")).toBe("anywhere");
+  });
+
+  it("applies only the aircraft selection to Surprise me, including on older links", () => {
+    const previous = "surprise=1&types=A320,B738&airport=EGLL&destination=EGLL&airlines=BAW&min=600&max=660&hours=24";
+    const parsed = parseQuery(new URLSearchParams(previous));
+    if ("error" in parsed) throw new Error(parsed.error);
+    expect(parsed.params).toEqual({
+      surprise: true, types: ["A320", "B738"], airlines: [], minMinutes: 0, maxMinutes: 1440, hours: 12,
+    });
+    expect([...new URLSearchParams(toQuery(parsed.params)).keys()]).toEqual(["types", "surprise"]);
   });
 
   it("rounds a saved quarter-hour range outward when loaded into the hourly slider", () => {
@@ -97,6 +118,28 @@ describe("searchFlights (demo provider)", () => {
   const allTypes = AIRCRAFT_TYPES.map((t) => t.code);
   const anyFlight = { airport: "EGLL", types: allTypes, airlines: [], hours: 12 as const, minMinutes: 30, maxMinutes: 1440 };
 
+  it("finds matching flights from several airports into a selected regional destination", async () => {
+    const { flights } = await searchFlights({
+      ...anyFlight, airport: undefined, destination: "LEAS", types: ["A320"], airlines: ["IBE"], minMinutes: 60, maxMinutes: 120,
+    }, { now, random: mulberry32(34) });
+    expect(new Set(flights.map(({ dep }) => dep.airport.icao)).size).toBeGreaterThan(1);
+    for (const flight of flights) {
+      expect(flight.arr.airport.icao).toBe("LEAS");
+      expect(flight.aircraft.typeCode).toBe("A320");
+      expect(flight.airline.icao).toBe("IBE");
+      expect(flight.blockMinutes).toBeGreaterThanOrEqual(60);
+      expect(flight.blockMinutes).toBeLessThanOrEqual(120);
+    }
+  });
+
+  it.each(["AT72", "A388"])("finds worldwide surprise flights for %s without tying them to one airport", async (type) => {
+    const { flights } = await searchFlights({
+      ...anyFlight, airport: undefined, surprise: true, types: [type],
+    }, { now, random: mulberry32(4) });
+    expect(hasWorldwideSurprises(flights)).toBe(true);
+    expect(flights.every(({ aircraft }) => aircraft.typeCode === type)).toBe(true);
+  });
+
   it.each([
     ["EGLL", "LFPG", "BAW", "A320", 60, 90],
     ["KLAX", "KSFO", "SWA", "B738", 60, 90],
@@ -140,6 +183,12 @@ describe("searchFlights (demo provider)", () => {
     await expect(
       searchFlights({ types: ["A320"], airlines: [], minMinutes: 0, maxMinutes: 600, airport: "EGLL", destination: "ZZZZ", hours: 12 }),
     ).rejects.toThrow();
+  });
+});
+
+describe("featured destinations", () => {
+  it.each(["LEAS", "KFAT", "ENRS", "CYXP"])("includes %s as a featured endpoint and weather station", (icao) => {
+    expect(featuredRoutes.some(({ destination, stations }) => destination === icao && stations.includes(icao))).toBe(true);
   });
 });
 

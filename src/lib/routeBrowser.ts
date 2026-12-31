@@ -25,8 +25,9 @@ function normalize(value: string) {
 }
 
 function matches(flight: Flight, query: string) {
-  const { arr: { airport }, airline, aircraft } = flight;
+  const { dep, arr: { airport }, airline, aircraft } = flight;
   const fields = [
+    dep.airport.icao, dep.airport.iata, dep.airport.name, dep.airport.city, dep.airport.country,
     airport.icao, airport.iata, airport.name, airport.city, airport.country,
     airline.name, airline.icao, airline.iata, flight.number, flight.callsign,
     aircraft.reg, aircraft.model, ...(flight.typeCandidates ?? [aircraft.typeCode]),

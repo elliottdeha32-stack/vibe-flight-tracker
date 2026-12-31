@@ -50,6 +50,8 @@
 .actions input { min-width: 0; flex: 1 1 100%; }
 .surpriseControls { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; color: var(--secondary); font-size: 14px; }
 .surpriseControls strong { color: var(--ink); }
+.mapDeparture { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; color: var(--secondary); }
+.mapDeparture select { max-width: 100%; }
 
 .source {
   font-size: 13px;

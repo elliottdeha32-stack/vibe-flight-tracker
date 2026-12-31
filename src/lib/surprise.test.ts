@@ -3,11 +3,11 @@ import { getAirport } from "./airports";
 import { pickAnotherFlight, surpriseFlights } from "./surprise";
 import type { Flight } from "./types";
 
-function departure(id: string, typeCode: string, destination: string, typeCandidates?: string[]): Flight {
+function departure(id: string, typeCode: string, destination: string, typeCandidates?: string[], origin = "EGLL"): Flight {
   return {
     id, number: id, airline: { name: "Demo airline" },
     aircraft: { typeCode, model: typeCode }, typeCandidates,
-    dep: { airport: getAirport("EGLL")!, scheduledUtc: "2026-12-11T12:00:00Z" },
+    dep: { airport: getAirport(origin)!, scheduledUtc: "2026-12-11T12:00:00Z" },
     arr: { airport: getAirport(destination)!, scheduledUtc: "2026-12-11T14:00:00Z" },
     blockMinutes: 120, blockEstimated: false, distanceNm: 510,
   };
@@ -33,5 +33,13 @@ describe("Surprise me", () => {
     expect(pickAnotherFlight(pool, [first, otherRoute], random)).toBe(sameRoute);
     expect(pickAnotherFlight(pool, [first, otherRoute, sameRoute], random)).toBe(otherRoute);
     expect(pickAnotherFlight([first], [first], random)).toBeUndefined();
+  });
+
+  it("prefers changing both airports while keeping the same type", () => {
+    const both = departure("six", "A320", "LEAS", undefined, "LEMD");
+    const sameArrival = departure("seven", "A320", "LOWI", undefined, "EDDF");
+    const pool = [first, sameArrival, otherRoute, both];
+    expect(pickAnotherFlight(pool, [first], random)).toBe(both);
+    expect(pickAnotherFlight(pool, [both, first], random)).toBe(both);
   });
 });

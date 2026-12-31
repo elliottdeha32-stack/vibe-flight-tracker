@@ -18,7 +18,7 @@ export interface SearchSettings {
   airlines?: string[];
   min: number;
   max: number;
-  airport?: Airport;
+  airport?: Airport | null;
   destination?: Airport;
   hours?: SearchHours;
 }
@@ -33,11 +33,12 @@ function typesLabel(types: string[]) {
   return group?.name || types.length + " aircraft types";
 }
 
-export function searchLink(s: SearchSettings) {
+export function searchLink(s: SearchSettings, surprise = false) {
   return '/results?' + toQuery({
     types: s.types.length ? s.types : ALL_TYPES, airlines: s.airlines ?? [],
     minMinutes: s.min, maxMinutes: s.max >= MAX_DURATION ? 1440 : s.max,
-    airport: (s.airport ?? DEFAULT_AIRPORT).icao, destination: s.destination?.icao, hours: s.hours ?? 12,
+    airport: s.airport === null ? undefined : (s.airport ?? DEFAULT_AIRPORT).icao,
+    destination: s.destination?.icao, hours: s.hours ?? 12, surprise,
   });
 }
 
@@ -63,22 +64,22 @@ export function SearchForm({ initial, submitLabel = "Search flights", onSubmitte
   const [types, setTypes] = useState(initial?.types.length === ALL_TYPES.length ? [] : initial?.types ?? []);
   const [airlines, setAirlines] = useState<string[]>(initial?.airlines ?? []);
   const [[min, max], setDuration] = useState(() => sliderDurationRange(initial?.min ?? 60, initial?.max ?? 240));
-  const [airport, setAirport] = useState<Airport>(initial?.airport ?? DEFAULT_AIRPORT);
+  const [airport, setAirport] = useState<Airport | null>(initial?.airport === null ? null : initial?.airport ?? DEFAULT_AIRPORT);
   const [arrival, setArrival] = useState<Airport | null>(initial?.destination ?? null);
   const [hours, setHours] = useState<SearchHours>(
     initial?.hours && SEARCH_HOURS.includes(initial.hours) ? initial.hours : SEARCH_HOURS[0],
   );
   const [picker, setPicker] = useState<"Aircraft" | "Airlines" | null>(null);
   const [draft, setDraft] = useState<string[]>([]);
-  const sameAirport = airport.icao === arrival?.icao;
+  const sameAirport = !!airport && airport.icao === arrival?.icao;
 
   function search(surprise: boolean) {
-    if (sameAirport) return;
+    if (sameAirport && !surprise) return;
     const settings = { types, airlines, min, max, airport, destination: arrival ?? undefined, hours };
-    const link = searchLink(settings);
+    const link = searchLink(settings, surprise);
     saveLast(settings);
-    setHistory([settings, ...history.filter((s) => searchLink(s) !== link)].slice(0, 5));
-    router.push(surprise ? link + "&surprise=1" : link);
+    if (!surprise) setHistory([settings, ...history.filter((s) => searchLink(s) !== link)].slice(0, 5));
+    router.push(link);
     onSubmitted?.();
   }
 
@@ -86,9 +87,9 @@ export function SearchForm({ initial, submitLabel = "Search flights", onSubmitte
     <div className="finder" role="search" aria-label="Flight search">
       <div className="finder-fields">
         <div className="airports">
-          <AirportPicker selected={airport} onSelect={(a) => { if (a) setAirport(a); }} />
-          <button type="button" className="swap" aria-label="Swap departure and arrival" title={arrival ? 'Swap airports' : 'Choose an arrival to swap airports'}
-            disabled={!arrival} onClick={() => { if (arrival) { setAirport(arrival); setArrival(airport); } }}>
+          <AirportPicker selected={airport} onSelect={setAirport} />
+          <button type="button" className="swap" aria-label="Swap departure and arrival" title="Swap airports"
+            disabled={!airport && !arrival} onClick={() => { setAirport(arrival); setArrival(airport); }}>
             <ArrowLeftRight size={17} />
           </button>
           <AirportPicker selected={arrival} onSelect={setArrival} arrival />
@@ -120,7 +121,7 @@ export function SearchForm({ initial, submitLabel = "Search flights", onSubmitte
           </div>
         </div>
         <div className="finder-actions">
-          {allowSurprise && <button type="button" className="btn surprise" disabled={sameAirport} onClick={() => search(true)}>
+          {allowSurprise && <button type="button" className="btn surprise" onClick={() => search(true)}>
             <Dices size={20} />Surprise me
           </button>}
           <button className="btn primary" type="button" onClick={() => search(false)} disabled={sameAirport}><Search size={20} />{submitLabel}</button>

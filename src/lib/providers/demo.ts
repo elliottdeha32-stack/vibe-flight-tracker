@@ -35,7 +35,7 @@ function blockRange(estimate: number, opts: DepartureOptions) {
   return { min, max };
 }
 
-function eligibleRoutes(origin: Airport, opts: DepartureOptions) {
+function eligibleRoutes(origin: Airport, opts: DepartureOptions, candidates = opts.destination ? [opts.destination] : airports) {
   const wanted = new Set(opts.airlines);
   const allowed = AIRLINES.filter((a) => !wanted.size || wanted.has(a.icao));
   const types = new Set(opts.types);
@@ -54,7 +54,6 @@ function eligibleRoutes(origin: Airport, opts: DepartureOptions) {
 
   // Compute each distance once. Pick among feasible routes *before* sampling,
   // so an explicit destination or narrow time band cannot vanish by chance.
-  const candidates = opts.destination ? [opts.destination] : airports;
   return candidates.flatMap((dest) => {
     if (dest.icao === origin.icao) return [];
     const nm = distanceNm(origin.lat, origin.lon, dest.lat, dest.lon);
@@ -71,6 +70,18 @@ function eligibleRoutes(origin: Airport, opts: DepartureOptions) {
     );
     return choices.length ? [{ dest, nm, times, choices }] : [];
   });
+}
+
+const commercialAirports = airports.filter((airport) => airport.iata);
+
+export function demoOrigins(opts: DepartureOptions): Airport[] {
+  if (opts.destination) {
+    // Aircraft range, airport size and block time apply equally to both directions.
+    return eligibleRoutes(opts.destination, opts, commercialAirports).map(({ dest }) => dest);
+  }
+  return opts.types.some((type) => REGIONAL.includes(type))
+    ? commercialAirports
+    : commercialAirports.filter(({ type }) => type !== "S");
 }
 
 function generate(origin: Airport, opts: DepartureOptions): Flight[] {

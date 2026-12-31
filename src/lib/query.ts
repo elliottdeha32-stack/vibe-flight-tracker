@@ -26,10 +26,14 @@ export function parseAirlineCodes(input: string): string[] {
 export function toQuery(p: FlightSearchParams): string {
   const q = new URLSearchParams();
   q.set("types", ALL_TYPES.every((code) => p.types.includes(code)) ? "all" : p.types.join(","));
+  if (p.surprise) {
+    q.set("surprise", "1");
+    return q.toString();
+  }
   if (p.airlines.length) q.set("airlines", p.airlines.join(","));
   q.set("min", String(p.minMinutes));
   q.set("max", String(p.maxMinutes));
-  q.set("airport", p.airport);
+  q.set("airport", p.airport ?? "anywhere");
   if (p.destination) q.set("destination", p.destination);
   q.set("hours", String(p.hours));
   return q.toString();
@@ -45,6 +49,10 @@ export function parseQuery(src: Source): { params: FlightSearchParams } | { erro
   if (!types.length) return { error: "Choose at least one aircraft type." };
   if (unknown.length) return { error: `Unknown aircraft type: ${unknown.join(", ")}` };
 
+  if (src.get("surprise") === "1") {
+    return { params: { types, airlines: [], minMinutes: 0, maxMinutes: 1440, hours: 12, surprise: true } };
+  }
+
   const airlines = parseAirlineCodes(src.get("airlines") ?? "");
   const badAirline = (src.get("airlines") ?? "").split(/[\s,]+/).filter(Boolean).find((c) => !/^[A-Za-z]{3}$/.test(c));
   if (badAirline) return { error: `"${badAirline}" is not a 3-letter ICAO airline code.` };
@@ -55,8 +63,9 @@ export function parseQuery(src: Source): { params: FlightSearchParams } | { erro
     return { error: "Invalid flight duration range." };
   }
 
-  const airport = src.get("airport")?.trim().toUpperCase() || undefined;
-  if (!airport) return { error: "Choose a departure airport." };
+  const departure = src.get("airport")?.trim().toUpperCase();
+  if (!departure) return { error: "Choose a departure airport or Anywhere." };
+  const airport = departure === "ANYWHERE" ? undefined : departure;
 
   const destination = src.get("destination")?.trim().toUpperCase() || undefined;
   if (destination && destination === airport) return { error: "Departure and arrival airports must differ." };
